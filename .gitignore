@@ -1,0 +1,16 @@
+build/
+out/
+/win/
+*.p12
+*.keystore
+*.jks
+*.key
+*.pem
+.localpass
+.env
+local.properties
+*.apk
+*.exe
+*.class
+.idea/
+.gradle/
