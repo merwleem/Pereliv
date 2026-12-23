@@ -1,0 +1,4 @@
+Material Components for Android 1.13.0, Material Color Utilities
+Copyright The Android Open Source Project and Google LLC
+Licensed under the Apache License, Version 2.0. The color utilities are used as supplied.
+https://github.com/material-components/material-components-android
