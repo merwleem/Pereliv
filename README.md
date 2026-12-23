@@ -2,12 +2,12 @@
 
 Хочешь показать фото с телефона на большом экране или скинуть видео на ноутбук? Открой «flowly» на обоих устройствах и выбери второе в списке рядом. Можно просто смотреть трансляцию или разрешить управление — например, чтобы листать фотографии на телефоне мышкой с ПК.
 
-## Скачать версию 2.7
+## Скачать версию 2.8
 
 | Платформа | Установка |
 | --- | --- |
-| Android 8 и новее | [Скачать APK](https://github.com/merwleem/Pereliv/releases/download/v2.7/Pereliv-2.7.apk) |
-| Windows 10 и 11, x64 | [Скачать установщик EXE](https://github.com/merwleem/Pereliv/releases/download/v2.7/Pereliv-2.7-Windows-x64-Setup.exe) |
+| Android 8 и новее | [Скачать APK](https://github.com/merwleem/Pereliv/releases/download/v2.8/Pereliv-2.8.apk) |
+| Windows 10 и 11, x64 | [Скачать установщик EXE](https://github.com/merwleem/Pereliv/releases/download/v2.8/Pereliv-2.8-Windows-x64-Setup.exe) |
 
 На Windows права администратора не нужны. Установщик без цифровой подписи, поэтому при запуске Windows может показать предупреждение.
 
