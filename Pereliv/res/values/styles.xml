@@ -1,6 +1,7 @@
 <resources>
+    <color name="bunny_blue">#040961</color>
     <color name="ink">#4531A5</color>
-    <color name="startup">#FAF8FF</color>
+    <color name="startup">#040961</color>
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/startup</item>
         <item name="android:fontFamily">sans</item>
