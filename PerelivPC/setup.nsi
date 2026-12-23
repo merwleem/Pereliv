@@ -2,7 +2,7 @@ Unicode true
 !include "LogicLib.nsh"
 !include "x64.nsh"
 Name "flowly"
-OutFile "..\Pereliv-2.8-Windows-x64-Setup.exe"
+OutFile "..\flowly-2.8.1-Windows-x64-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Pereliv"
 SetCompressor /SOLID zlib
@@ -40,7 +40,7 @@ Delete "$DESKTOP\Перелив.lnk"
 CreateShortcut "$SMPROGRAMS\flowly.lnk" "$INSTDIR\Pereliv.exe"
 CreateShortcut "$DESKTOP\flowly.lnk" "$INSTDIR\Pereliv.exe"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayName" "flowly"
-WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.8"
+WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.8.1"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayIcon" "$INSTDIR\Pereliv.exe"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 ${If} $0 == 2
