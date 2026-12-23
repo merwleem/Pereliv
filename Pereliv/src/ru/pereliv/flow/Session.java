@@ -40,6 +40,7 @@ final class Session {
     void invite(String key){
         reverse=!host;trusted=key;peer=Trusted.name(app,key);nonce=Trusted.challenge(reverse);start();
     }
+    boolean nearby(){return trusted.isEmpty()&&pin.length()==32&&!manual.isEmpty();}
     private String password()throws Exception{
         return trusted.isEmpty()?pin:Trusted.password(trusted,nonce);
     }
@@ -93,7 +94,7 @@ final class Session {
     
     private volatile boolean authenticated;
     private final Runnable expiryCheck=()->{
-        if(phase==Phase.OFFER&&!closed)end("Срок действия кода истёк. Создайте новый код на телефоне.");
+        if(phase==Phase.OFFER&&!closed)end(nearby()?"Время ожидания истекло. Отправьте новое приглашение.":"Срок действия кода истёк. Создайте новый код на телефоне.");
     };
 
     static String device(Context ctx){
@@ -116,7 +117,7 @@ final class Session {
         sendAudio=host&&Build.VERSION.SDK_INT>=29&&History.prefs(app).getBoolean("audio",false);
         receiverOnly=History.prefs(app).getBoolean("receiverOnly",true);
         this.quality=mode;rateIndex=FrameRate.index(History.prefs(app).getInt("rate",0));
-        this.pin=host?Lan.code():code;
+        this.pin=host&&code.isEmpty()?Lan.code():code;
         this.name=device(ctx);
         this.manual=ip;
         phase=host?Phase.START:Phase.SEARCH;
@@ -193,6 +194,7 @@ final class Session {
         if(host&&sendAudio&&canControl()&&service!=null&&Build.VERSION.SDK_INT>=29)service.beginSound(this);
         post(()->History.start(this));
     }
+    boolean desktop(){return !host&&link!=null&&"pc".equals(link.peerType);}
     boolean canControl(){return link!=null && link.controlsSupported;}
     boolean inputAllowed(long grant){
         return active==this && host && !closed && phase==Phase.LIVE && authenticated && allowInput
@@ -292,16 +294,19 @@ final class Session {
             address=Lan.ips();
             expiry=SystemClock.elapsedRealtime()+VALID;
             post(()->{change(Phase.OFFER);main.postDelayed(expiryCheck,VALID);});
+            if(trusted.isEmpty()&&pin.length()==32&&ui instanceof MainActivity){
+                Near near=((MainActivity)ui).near;if(near!=null)near.send(manual,pin);
+            }
             if(reverse)Lan.work("ready",()->Trusted.ready(this));
             else if(!trusted.isEmpty())Lan.work("invite",()->Trusted.invite(this));
             int failures=0;
             while(!closed&&SystemClock.elapsedRealtime()<expiry){
                 Socket attempt=server.accept();
                 socket=attempt;
-                if(closed||!Lan.local(attempt.getInetAddress())){Lan.close(attempt);continue;}
+                if(closed||!Lan.local(attempt.getInetAddress())||(pin.length()==32&&trusted.isEmpty()&&!manual.equals(attempt.getInetAddress().getHostAddress()))){Lan.close(attempt);continue;}
                 try{
                     Link ch=new Link(attempt,identity,password());
-                    String other=ch.names(name);
+                    String other=ch.names((app.getResources().getConfiguration().smallestScreenWidthDp>=600?"\u200c":"\u200d")+name);if(!ch.peerType.isEmpty())History.prefs(app).edit().putString("kind."+other,ch.peerType).apply();
                     pairing(ch);
                     if(!trusted.isEmpty()){
                         joined=true;post(this::draw);
@@ -390,7 +395,7 @@ final class Session {
                     if(closed){Lan.close(attempt);return;}
                     post(()->change(Phase.CHECK));
                     Link ch=new Link(attempt,null,password());
-                    String other=ch.names(name);
+                    String other=ch.names((app.getResources().getConfiguration().smallestScreenWidthDp>=600?"\u200c":"\u200d")+name);if(!ch.peerType.isEmpty())History.prefs(app).edit().putString("kind."+other,ch.peerType).apply();
                     pairing(ch);
                     if(!trusted.isEmpty()){
                         joined=true;
@@ -415,6 +420,9 @@ final class Session {
             }
             if(!authenticated){
                 if(reverse){fail("Не удалось подключиться к выбранному устройству.");return;}
+                if(nearby()){
+                    fail("Устройство не ответило на приглашение. Обновите оба устройства до 2.4, откройте «Перелив» и повторите запрос.");return;
+                }
                 fail(badCode?"Код не подошёл или устарел. Проверьте шесть цифр на другом экране.":"Не удалось подключиться. Проверьте сеть и IP-адрес. Убедитесь, что на другом устройстве открыт код.");
                 return;
             }
@@ -426,7 +434,7 @@ final class Session {
         }catch(Exception ex){
             if(!closed){
                 Log.w("Pereliv","Receive",ex);
-                fail(authenticated?DISCONNECTED:"Проверьте Wi-Fi. Если поиск не работает, укажите IP-адрес вручную.");
+                fail(authenticated?DISCONNECTED:nearby()?"Не удалось открыть соединение. Проверьте Wi-Fi и повторите приглашение.":"Проверьте Wi-Fi. Если поиск не работает, укажите IP-адрес вручную.");
             }
         }finally{
             Lan.close(discovery);
@@ -463,7 +471,7 @@ final class Session {
                 }
                 if(type==Link.CONTROL&&canControl()){
                     long grant=d.readLong();
-                    if(!monitor&&(phase==Phase.WATCH||phase==Phase.PENDING)){
+                    if(!monitor&&width>0&&!closed){
                         inputGrant=grant;
                         if(grant!=0)everAllowed=true;
                         post(()->{if(ui!=null)ui.inputChanged();});

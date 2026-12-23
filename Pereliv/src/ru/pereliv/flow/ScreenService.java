@@ -172,7 +172,7 @@ public final class ScreenService extends Service {
         int w,h;
         MediaCodec codec;
         Surface surface;
-        void open(Point p,int mode,int fps) throws Exception {
+        void open(Point p,int mode,int fps,boolean desktop) throws Exception {
             int edge=new int[]{960,1280,1920}[mode];
             int shortSide=new int[]{540,720,1080}[mode];
             int bitrate=FrameRate.bitrate(mode,fps);
@@ -184,7 +184,15 @@ public final class ScreenService extends Service {
             f.setInteger(MediaFormat.KEY_BIT_RATE,bitrate);
             f.setInteger(MediaFormat.KEY_FRAME_RATE,fps);
             f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
-            f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER,500000L);
+            f.setInteger(MediaFormat.KEY_PRIORITY,0);
+            if(desktop){
+                f.setInteger(MediaFormat.KEY_LATENCY,0);
+                f.setInteger(MediaFormat.KEY_OPERATING_RATE,fps);
+                f.setInteger(MediaFormat.KEY_PROFILE,MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
+                f.setFloat(MediaFormat.KEY_I_FRAME_INTERVAL,0.5f);
+            }
+            if(Build.VERSION.SDK_INT>=29)f.setInteger(MediaFormat.KEY_MAX_B_FRAMES,0);
+            f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER,100000L);
             if(Build.VERSION.SDK_INT>=29)f.setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER,(float)fps);
             codec=MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
             if(fps>30){
@@ -229,7 +237,11 @@ public final class ScreenService extends Service {
                         enc=new Encoder();
                         try{
                             int fps=FrameRate.RATES[attempt];
-                            enc.open(current,mode,fps);
+                            try{enc.open(current,mode,fps,s.link!=null&&"pc".equals(s.link.peerType));}
+                            catch(Exception unsupported){
+                                if(s.link==null||!"pc".equals(s.link.peerType))throw unsupported;
+                                enc.close();enc=new Encoder();enc.open(current,mode,fps,false);
+                            }
                             s.encoderFps=fps;
                             break;
                         }catch(Exception problem){

@@ -19,7 +19,7 @@ public final class Inbox extends ContentProvider {
     }
     static Uri create(Context c,String name)throws IOException{
         File folder=dir(c);folder.mkdirs();
-        File file=File.createTempFile("in-",".tmp",folder);
+        File file=File.createTempFile("in-",name.endsWith(".apk")?".apk":".tmp",folder);
         Uri uri=new Uri.Builder().scheme("content").authority("ru.pereliv.flow.inbox").appendPath(Drop.token()).appendPath(name).build();
         items.put(uri,file);return uri;
     }

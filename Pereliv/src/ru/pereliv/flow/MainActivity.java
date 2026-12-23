@@ -141,7 +141,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(page==SETTINGS||(Session.active!=null&&Session.active.phase==ASK))redraw();
     }
     @Override protected void onResume(){
-        super.onResume();resumed=true;unlockViewer();
+        super.onResume();resumed=true;if(near==null)discover();renderNear();if(prefs.getBoolean("updates",true)&&System.currentTimeMillis()-prefs.getLong("updateTime",0)>21600000L)update(false);unlockViewer();
         Session active=Session.active;
         if(active!=null&&active.monitor){redraw();return;}
         if(active!=null&&!active.host&&(active.phase==WATCH||active.phase==PENDING))ViewerService.keep(active);
@@ -152,7 +152,7 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
     @Override public void onBackPressed(){back();}
     @Override public void onStop(){
-        super.onStop();
+        super.onStop();stopDiscovery();
         if(playback!=null)playback.dismiss();
         driving=false;
         if(watch!=null&&Session.active!=null&&Session.active.phase==WATCH)controlBar(Session.active);
@@ -542,12 +542,17 @@ public final class MainActivity extends Activity implements Session.Ui {
             add(col,button("Отмена",0,soft,ink,dlg::dismiss),8);
         });
     }
+    private void transferArt(int height){
+        Art art=new Art(this,Art.TRANSFER,primary);art.palette=colors;
+        art.setBackground(round(soft,30));left.addView(art,lp(MATCH,d(height)));
+    }
     private void files(){
         scaffold(false,false);transferInfo=null;
         Drop f=drop;
         if(f==null){
             boolean ready=!picked.isEmpty()||!sharedUrl.isEmpty();
             title("Файлы",ready?"Выберите способ передачи":"Передавайте файлы и ссылки между устройствами.",Art.FOLDER);
+            if(!ready)transferArt(wide?142:106);
             if(ready){
                 if(picked.size()==1&&!selection.startsWith("Выбрано файлов · "))fileCard(picked.get(0),selection,-1,false);
                 else add(left,note(Art.FOLDER,selection,onTonal,tonal),16);
@@ -569,6 +574,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             return;
         }
         title(f.saved?"Файл получен":f.done?"Передача завершена":f.mode==Drop.RECEIVE?"Получение":f.mode==Drop.SEND?"Отправка":"Ссылка",f.status,f.done?Art.INFO:Art.FOLDER);
+        if(!f.done&&f.mode==Drop.SEND)transferArt(96);
         if(!f.label.isEmpty()){
             if(f.mode==Drop.RECEIVE&&f.saved&&f.destination!=null){
                 fileCard(f.destination,f.label,f.size,true);
@@ -852,7 +858,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         LinearLayout hint=row();hint.setGravity(Gravity.CENTER);pad(hint,4,8);
         icon(hint,Art.WIFI,muted,20);space(hint,8);
         hint.addView(center("Одна сеть Wi-Fi или точка доступа",14,muted,450));
-        add(right,hint,7);
+        add(right,hint,7);nearPanel(right);
         add(right,option(Art.TV,"Доверенные устройства",Standby.running!=null?"Ожидание включено":"Быстрый показ без повторного кода",true,true,()->go(DEVICES)),12);
     }
     private void go(int where){
@@ -935,8 +941,8 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
     private void devices(){
         scaffold(false,false);
-        title("Доверенные устройства","Для первой привязки подключитесь по коду и нажмите «Доверять» на обоих устройствах в одном сеансе.",Art.TV);
-        java.util.List<String> keys=Trusted.keys(this);
+        title("Устройства","Выберите устройство рядом. Для постоянной привязки нажмите «Доверять» на обоих устройствах во время показа.",Art.TV);
+        nearPanel(left);java.util.List<String> keys=Trusted.keys(this);
         if(!keys.isEmpty()){
             boolean enabled=Standby.running!=null;
             add(left,toggle(Art.WIFI,"Ждать приглашения","Принимать запросы по Wi-Fi в фоне. На заблокированном экране появится уведомление.",enabled,()->{
@@ -947,7 +953,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             for(String key:keys){
                 String name=Trusted.name(this,key);
                 LinearLayout item=row();
-                icon(item,Art.TV,primary,24);space(item,10);
+                icon(item,deviceIcon(prefs.getString("kind."+name,Near.guess(name))),primary,24);space(item,10);
                 TextView device=text(name,19,ink,650);
                 device.setMaxLines(2);device.setEllipsize(TextUtils.TruncateAt.END);
                 item.addView(device,flex());
@@ -1064,7 +1070,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             field.setBackground(round(soft,17));pad(field,15,16);add(col,field,18);
             Runnable save=()->{
                 String value=field.getText().toString().replaceAll("[\\p{C}\\p{Zl}\\p{Zp}]","").trim();
-                prefs.edit().putString("alias",value).apply();dlg.dismiss();redraw();
+                prefs.edit().putString("alias",value).apply();discover();dlg.dismiss();redraw();
             };
             field.setImeOptions(EditorInfo.IME_ACTION_DONE);
             field.setOnEditorActionListener((v,a,e)->{save.run();return true;});
@@ -1086,6 +1092,114 @@ public final class MainActivity extends Activity implements Session.Ui {
             add(col,button("Закрыть",0,soft,ink,dlg::dismiss),6);
         });
     }
+    private void customPalette(){
+        sheet("Свой цвет","Введите HEX или сдвиньте ползунки RGB.",(dlg,col)->{
+            EditText field=new EditText(this);field.setSingleLine();field.setTextColor(ink);
+            int seed=Colors.seed(this,6);field.setText(String.format("#%06X",seed&0xffffff));add(col,field,10);
+            View sample=new View(this);sample.setBackground(round(seed,14));col.addView(sample,lp(MATCH,d(44)));
+            SeekBar[] rgb=new SeekBar[3];
+            for(int i=0;i<3;i++){
+                SeekBar b=rgb[i]=new SeekBar(this);b.setMax(255);b.setProgress((seed>>(16-i*8))&255);
+                b.setContentDescription(new String[]{"Красный","Зелёный","Синий"}[i]);
+                b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                    public void onStartTrackingTouch(SeekBar s){}
+                    public void onStopTrackingTouch(SeekBar s){}
+                    public void onProgressChanged(SeekBar s,int v,boolean user){if(user)field.setText(String.format("#%02X%02X%02X",rgb[0].getProgress(),rgb[1].getProgress(),rgb[2].getProgress()));}
+                });add(col,b,14);
+            }
+            field.addTextChangedListener(new TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+                public void onTextChanged(CharSequence s,int a,int b,int c){}
+                public void afterTextChanged(Editable s){
+                    String hex=s.toString().trim().replace("#","");if(!hex.matches("[A-Fa-f0-9]{6}"))return;
+                    int c=Color.parseColor("#"+hex);sample.setBackground(round(c,14));
+                    for(int i=0;i<3;i++)rgb[i].setProgress((c>>(16-i*8))&255);
+                }
+            });
+            add(col,button("Применить",Art.CHECK,primary,onPrimary,()->{
+                String hex=field.getText().toString().trim().replace("#","");
+                if(!hex.matches("[A-Fa-f0-9]{6}")){field.setError("Например #6750A4");return;}
+                prefs.edit().putInt("custom",Color.parseColor("#"+hex)).putInt("palette",6).apply();colors=null;dlg.dismiss();redraw();
+            }),14);
+        });
+    }
+    volatile Near near;
+    LinearLayout nearbyList;
+    boolean askingNear,checking;
+    int deviceIcon(String kind){return kind.equals("pc")?Art.PC:kind.equals("tablet")?Art.TABLET:Art.PHONE;}
+    android.net.wifi.WifiManager.MulticastLock nearbyLock;
+    void stopDiscovery(){
+        if(near!=null)near.close();near=null;
+        if(nearbyLock!=null)try{if(nearbyLock.isHeld())nearbyLock.release();}catch(Exception ignored){}
+        nearbyLock=null;
+    }
+    void discover(){
+        stopDiscovery();
+        if(!prefs.getBoolean("near",true))return;
+        try{
+            android.net.wifi.WifiManager wifi=getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
+            nearbyLock=wifi.createMulticastLock("Pereliv:near");nearbyLock.setReferenceCounted(false);nearbyLock.acquire();
+        }catch(Exception ignored){}
+        near=new Near(Session.device(this),getResources().getConfiguration().smallestScreenWidthDp>=600?"tablet":"phone",new Near.Events(){
+            public void changed(){handler.post(()->renderNear());}
+            public void invite(Near.Peer p,String key){handler.post(()->{
+                if(!resumed||near==null||askingNear||Session.active!=null||(page!=HOME&&page!=DEVICES))return;
+                boolean host=key.equals("R");askingNear=true;
+                Dialog request=sheet(host?"Запрос экрана":"Приглашение к просмотру","",(dialog,col)->{
+                    add(col,option(deviceIcon(p.kind),p.name,p.ip,true,true,null),16);
+                    add(col,text(host?"Устройство хочет видеть ваш экран. Разрешить подключение?":"Вам предлагают посмотреть экран этого устройства.",17,ink,500),16);
+                    add(col,text(host?"Дальше вы выберете режим показа и подтвердите его в Android.":"Ваш экран останется скрытым.",14,muted,400),8);
+                    add(col,button(host?"Продолжить":"Смотреть экран",host?Art.CAST:Art.SCREEN,primary,onPrimary,()->{
+                        dialog.dismiss();connectNear(p,host,key);
+                    }),22);
+                    add(col,button("Отклонить",Art.CLOSE,soft,ink,dialog::dismiss),8);
+                });
+                request.setOnDismissListener(dialog->askingNear=false);
+            });}
+        });
+    }
+    void connectNear(Near.Peer p,boolean host,String key){
+        if(Session.active!=null||near==null)return;
+        page=HOME;if(!host)notifyViewer();
+        Session s=new Session(this,host,host?Near.token():key,p.ip,quality);s.start();
+        if(!host)ViewerService.keep(s);
+    }
+    void nearPanel(LinearLayout col){
+        if(!prefs.getBoolean("near",true))return;
+        section(col,"Устройства рядом",14);nearbyList=column();add(col,nearbyList,4);renderNear();
+    }
+    void renderNear(){
+        if(nearbyList==null||near==null||Session.active!=null||(page!=HOME&&page!=DEVICES))return;
+        nearbyList.removeAllViews();
+        if(near.peers.isEmpty())add(nearbyList,text("Ищем устройства в Wi-Fi…",14,muted,450),5);
+        for(Near.Peer p:near.peers.values()){
+            
+            add(nearbyList,option(deviceIcon(p.kind),p.name,p.ip,true,true,()->sheet(p.name,p.ip,(dlg,col)->{
+                add(col,button("Показать мой экран",Art.CAST,primary,onPrimary,()->{dlg.dismiss();connectNear(p,true,"");}),12);
+                add(col,button("Запросить экран",Art.SCREEN,soft,ink,()->{dlg.dismiss();if(near!=null){near.send(p.ip,"R");toast("Запрос отправлен");}}),6);
+            })),5);
+        }
+    }
+    void update(boolean manual){
+        if(checking)return;checking=true;
+        if(manual)toast("Проверяем GitHub…");
+        prefs.edit().putLong("updateTime",System.currentTimeMillis()).apply();
+        Lan.work("update",()->{
+            try{
+                Release r=Release.latest(false);
+                if(r==null){if(manual)handler.post(()->toast("Новых версий нет"));return;}
+                android.net.Uri uri=Inbox.create(this,r.filename);
+                java.io.File file=Inbox.items.get(uri);r.download(file);
+                android.content.pm.PackageInfo info=getPackageManager().getPackageArchiveInfo(file.getPath(),PackageManager.GET_SIGNATURES);
+                android.content.pm.PackageInfo self=getPackageManager().getPackageInfo(getPackageName(),PackageManager.GET_SIGNATURES);
+                if(info==null||!getPackageName().equals(info.packageName)||info.versionCode<=self.versionCode||info.signatures==null||!java.util.Arrays.equals(self.signatures,info.signatures)){Inbox.discard(uri);throw new java.io.IOException();}
+                handler.post(()->{if(resumed&&Session.active==null)new AlertDialog.Builder(this).setTitle("Перелив "+r.version).setMessage("Обновление скачано. Установить?")
+                    .setNegativeButton("Позже",null).setPositiveButton("Установить",(d,w)->openDocument(uri,"application/vnd.android.package-archive")).show();
+                    else prefs.edit().putLong("updateTime",0).apply();});
+            }catch(Exception e){if(manual)handler.post(()->{if(resumed)new AlertDialog.Builder(this).setMessage("Не удалось получить или проверить обновление. Для закрытого репозитория войдите в GitHub через браузер.").setPositiveButton("Релизы",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(Release.page)))).setNegativeButton("Закрыть",null).show();});}
+            finally{handler.post(()->checking=false);}
+        });
+    }
     private void palette(){
         sheet("Цвета приложения",Build.VERSION.SDK_INT>=31?"«Из обоев» использует системную палитру Material You.":
                 Build.VERSION.SDK_INT>=27?"Палитра Material 3 строится по основному цвету обоев.":"Выберите цвет оформления.",(dlg,col)->{
@@ -1100,7 +1214,7 @@ public final class MainActivity extends Activity implements Session.Ui {
                 item.addView(text(Colors.NAMES[i],16,current?onTonal:ink,550),flex());
                 if(current)icon(item,Art.CHECK,onTonal,22);
                 clickable(item,current?tonal:soft,18,18,()->{
-                    prefs.edit().putInt("palette",choice).apply();
+                    if(choice==6){dlg.dismiss();customPalette();return;}prefs.edit().putInt("palette",choice).apply();
                     dlg.dismiss();redraw();
                 });
                 add(col,item,i==0?16:4);
@@ -1122,6 +1236,8 @@ public final class MainActivity extends Activity implements Session.Ui {
         add(left,toggle(Art.SPARK,"Анимации","Переходы и иллюстрации",motion,()->{
             prefs.edit().putBoolean("motion",!motion).apply();redraw();
         }),8);
+        boolean visible=prefs.getBoolean("near",true);
+        add(left,toggle(Art.WIFI,"Видимость в сети","Показывать имя и тип устройства в локальной сети",visible,()->{prefs.edit().putBoolean("near",!visible).apply();discover();redraw();}),5);
         section(left,"Трансляция",20);
         add(left,option(Art.SLIDERS,"Качество видео",QUALITY[quality],true,false,
                 ()->choose("Качество видео","quality",QUALITY,quality)),9);
@@ -1166,7 +1282,10 @@ public final class MainActivity extends Activity implements Session.Ui {
             prefs.edit().putBoolean("history",!save).apply();redraw();
         }),9);
         add(right,option(Art.TV,"История трансляций","",false,true,this::openHistory),4);
-        add(right,center("Перелив  ·  2.1",14,muted,450),24);
+        boolean autoUpdate=prefs.getBoolean("updates",true);
+        add(right,toggle(Art.DOWN,"Автообновления","Скачивать новые версии с GitHub",autoUpdate,()->{prefs.edit().putBoolean("updates",!autoUpdate).apply();redraw();}),12);
+        add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
+        add(right,center("Перелив  ·  2.4",14,muted,450),24);
         add(right,center("devoped by merwleem :P",14,muted,450),5);
     }
     private void deleteHistory(History.Entry e){
@@ -1287,6 +1406,10 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
     private void offer(Session s){
         scaffold(false,false);
+        if(s.pin.length()==32&&s.trusted.isEmpty()){
+            title("Приглашение отправлено","Ожидаем ответа устройства "+s.manual,Art.WIFI);
+            add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),16);return;
+        }
         if(!s.trusted.isEmpty()){
             if(s.reverse){
                 title("Запрос экрана","Устанавливаем соединение с «"+s.peer+"»…",Art.TV);
@@ -1447,6 +1570,10 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(s.phase==SEARCH){h="Ищем устройство";sub="Оба устройства должны быть в одной сети Wi-Fi.";}
         if(s.phase==CHECK){h="Проверяем код";sub="Устанавливаем защищённое соединение.";}
         if(s.phase==PENDING){h="Ждём разрешения";sub="Подтвердите показ на устройстве «"+s.peer+"» и разрешите захват экрана в Android.";}
+        if(s.nearby()&&(s.phase==START||s.phase==CHECK||s.phase==SEARCH)){
+            h=s.host?"Отправляем приглашение":"Подключаемся по Wi-Fi";
+            sub="Устройство · "+s.manual;
+        }
         if(!s.trusted.isEmpty()&&s.phase==START)h="Отправляем приглашение";
         if(!s.trusted.isEmpty()&&s.phase==CHECK){h="Подключаемся к «"+s.peer+"»";sub="Откройте приложение на разблокированном экране.";}
         if(s.reverse&&s.phase==SEARCH){h="Запрашиваем экран";sub="Ждём ответа от «"+s.peer+"».";}
@@ -1505,7 +1632,10 @@ public final class MainActivity extends Activity implements Session.Ui {
         title(normal?"Показ завершён":"Нет подключения",s.result,normal?Art.CHECK:Art.INFO);
         if(normal)trustButton(s);
         if(normal)add(right,note(Art.TV,s.peer+"  ·  "+time((s.finishedAt-s.liveAt)/1000),onTonal,tonal),wide?0:24);
-        add(right,button(s.host?"Создать новый код":"Ввести код ещё раз",Art.REFRESH,primary,onPrimary,s.host?this::send:this::entry),wide&&!normal?0:24);
+        if(s.nearby())add(right,button("Устройства рядом",Art.WIFI,primary,onPrimary,()->{
+            s.dismiss();go(DEVICES);
+        }),wide&&!normal?0:24);
+        else add(right,button(s.host?"Создать новый код":"Ввести код ещё раз",Art.REFRESH,primary,onPrimary,s.host?this::send:this::entry),wide&&!normal?0:24);
         if(normal)add(right,button("История трансляций",Art.HISTORY,tonal,onTonal,this::openHistory),9);
         add(right,button("На главную",Art.BACK,soft,ink,this::home),9);
     }
@@ -1519,6 +1649,20 @@ public final class MainActivity extends Activity implements Session.Ui {
         add(right,note(Art.TOUCH,"Для управления заранее включите службу в настройках передающего устройства. На принимающем нажмите значок касания. В альбомном режиме кнопки размещаются на свободном поле.",onTonal,tonal),7);
         add(right,text("Передача звука доступна с Android 10. Некоторые приложения могут запрещать запись видео или звука. Блокировка передающего устройства останавливает показ.",14,muted,400),17);
         add(right,button("Понятно",Art.CHECK,primary,onPrimary,this::back),18);
+    }
+    private Dialog desktopGuide;
+    private void showDesktopGuide(Session s){
+        if(!s.desktop()||Session.active!=s||s.closed||watch==null||isFinishing()||isDestroyed()||desktopGuide!=null)return;
+        wheelUsed=true;
+        desktopGuide=sheet("Управление компьютером","На ПК выберите «Показ и управление». На планшете нажмите значок касания, чтобы включить мышь.",(dlg,col)->{
+            add(col,option(Art.TOUCH,"Клик и двойной клик","Коснитесь один или два раза. Долгое нажатие или касание двумя пальцами — правая кнопка.",true,false,null),16);
+            add(col,option(Art.ARROW,"Перетаскивание","Ведите одним пальцем, затем отпустите.",false,false,null),4);
+            add(col,option(Art.DOWN,"Прокрутка","Ведите двумя пальцами вверх или вниз.",false,false,null),4);
+            add(col,option(Art.EXPAND,"Масштаб","Сведите или разведите два пальца. Работает в программах с поддержкой Ctrl и колеса мыши.",false,true,null),4);
+            add(col,text("Стрелка — Esc, домик — показать рабочий стол. Кнопка с ползунками возвращает панель.",14,muted,450),14);
+            add(col,button("Понятно",Art.CHECK,primary,onPrimary,dlg::dismiss),18);
+        });
+        desktopGuide.setOnDismissListener(d->{desktopGuide=null;if(Session.active==s&&!s.closed)prefs.edit().putBoolean("pcGuide23",true).apply();});
     }
     private void viewer(Session s){
         sliding=false;dock=0;rail=null;side=false;barTap=false;
@@ -1562,10 +1706,10 @@ public final class MainActivity extends Activity implements Session.Ui {
         watch.addView(controls,new FrameLayout.LayoutParams(WRAP,WRAP,Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM));
         navigation=row();navigation.setGravity(Gravity.CENTER);pad(navigation,8,6);
         navigation.setBackground(round(overlayPanel,30));
-        navigation.addView(circle(Art.BACK,Color.WHITE,overlay,"Назад на другом устройстве",
+        navigation.addView(circle(Art.BACK,Color.WHITE,overlay,s.desktop()?"Esc":"Назад на другом устройстве",
                 ()->sendNavigation(s,Touch.BACK)),lp(d(46),d(46)));
         space(navigation,6);
-        navigation.addView(circle(Art.HOME,Color.WHITE,overlay,"Домой на другом устройстве",
+        navigation.addView(circle(Art.HOME,Color.WHITE,overlay,s.desktop()?"Рабочий стол":"Домой на другом устройстве",
                 ()->sendNavigation(s,Touch.HOME)),lp(d(46),d(46)));
         FrameLayout.LayoutParams navParams=new FrameLayout.LayoutParams(WRAP,WRAP,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
         navParams.bottomMargin=d(72);watch.addView(navigation,navParams);
@@ -1575,6 +1719,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         controlBar(s);
         appear(topWatch,-18,0,.96f);appear(controls,24,55,.94f);
         if(s.inputGrant!=0)inputChanged();
+        if(s.desktop()&&!prefs.getBoolean("pcGuide23",false))watch.post(()->showDesktopGuide(s));
         watch.postDelayed(()->{if(Session.active==s&&s.phase==WATCH&&!full&&!wheelUsed)fullscreen(true);},5600);
         watch.post(this::resized);
     }
@@ -1618,6 +1763,7 @@ public final class MainActivity extends Activity implements Session.Ui {
                 }
                 add(col,positions,14);
             }
+            if(s.desktop())add(col,button("Жесты для ПК",Art.HELP,tonal,onTonal,()->{dlg.dismiss();showDesktopGuide(s);}),10);
             if(s.remoteAudio)add(col,button(s.muted?"Включить звук":"Выключить звук",s.muted?Art.SOUND:Art.MUTE,tonal,onTonal,()->{
                 dlg.dismiss();s.sound.mute(!s.muted);audioChanged();
             }),12);
@@ -1646,6 +1792,7 @@ public final class MainActivity extends Activity implements Session.Ui {
                 toast("Выберите «Показ и управление» на передающем устройстве при подключении.");
                 return;
             }
+            if(driving&&s.desktop())s.sendTouch(new Touch(s.inputGrant,Touch.CANCEL,0,new float[0]));
             driving=!driving;
             if(driving){
                 fullscreen(true);
@@ -1655,11 +1802,12 @@ public final class MainActivity extends Activity implements Session.Ui {
         });
         tool(full?Art.MINIMIZE:Art.EXPAND,Color.WHITE,overlay,full?"Выйти из полноэкранного режима":"На весь экран",
             ()->{wheelUsed=true;fullscreen(!full);});
+        if(s.desktop()&&!side)tool(Art.HELP,Color.WHITE,overlay,"Жесты для ПК",()->showDesktopGuide(s));
         if(side){
             tool(Art.SLIDERS,Color.WHITE,overlay,"Параметры просмотра",()->viewerOptions(s));
             if(driving){
-                tool(Art.BACK,Color.WHITE,overlay,"Назад на другом устройстве",()->sendNavigation(s,Touch.BACK));
-                tool(Art.HOME,Color.WHITE,overlay,"Домой на другом устройстве",()->sendNavigation(s,Touch.HOME));
+                tool(Art.BACK,Color.WHITE,overlay,s.desktop()?"Esc":"Назад на другом устройстве",()->sendNavigation(s,Touch.BACK));
+                tool(Art.HOME,Color.WHITE,overlay,s.desktop()?"Рабочий стол":"Домой на другом устройстве",()->sendNavigation(s,Touch.HOME));
             }
         }
         tool(Art.STOP,error,redBox,"Отключиться",()->s.end(Session.ENDED,Link.END));
@@ -1737,6 +1885,10 @@ public final class MainActivity extends Activity implements Session.Ui {
             }
         };
         private void lift(){
+            if(session.desktop()){
+                if(held)session.sendTouch(new Touch(grant,Touch.CANCEL,0,new float[0]));
+                handler.removeCallbacks(refresh);count=0;held=false;ignored=true;return;
+            }
             if(count>0){frame(Touch.UP,SystemClock.uptimeMillis());count=0;}
             else if(held)stream(Touch.UP,lastX,lastY,SystemClock.uptimeMillis());
             ignored=true;
@@ -1963,6 +2115,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             return;
         }
         boolean watching=s!=null&&s.phase==WATCH;
+        if(!watching&&desktopGuide!=null){desktopGuide.dismiss();desktopGuide=null;}
         if(watching&&watch!=null){resized();return;}
         if(full&&!watching)fullscreen(false);
         if(!watching&&watch!=null){

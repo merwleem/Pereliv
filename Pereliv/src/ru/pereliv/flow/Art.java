@@ -14,7 +14,7 @@ final class Art extends View {
     static final int CAST=1,TV=2,HELP=3,BACK=4,ARROW=5,WIFI=6,LOCK=7,STOP=8,REFRESH=9,
             CHECK=10,EXPAND=11,CLOSE=12,PHONE=13,PLAY=14,KEYS=15,DOWN=16,LOGO=17,
             SCREEN=18,MINIMIZE=19,INFO=20,MOON=21,SUN=22,SETTINGS=23,HISTORY=24,ROTATE=25,TOUCH=26,
-            BIN=27,HOME=28,THEME=29,HERO=30,PULSE=31,NAME=32,DETAIL=33,SLIDERS=34,SOUND=35,MUTE=36,PALETTE=37,SPARK=38,PAPER=39,FOLDER=40,LINK=41,PAUSE=42,ALBUM=43;
+            BIN=27,HOME=28,THEME=29,HERO=30,PULSE=31,NAME=32,DETAIL=33,SLIDERS=34,SOUND=35,MUTE=36,PALETTE=37,SPARK=38,PAPER=39,FOLDER=40,LINK=41,PAUSE=42,ALBUM=43,TABLET=44,PC=45,TRANSFER=46;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     final int type,tint;
     Colors palette;
@@ -74,6 +74,46 @@ final class Art extends View {
         c.drawPath(path,p);
         c.restoreToCount(saved);
     }
+    static final int[][] PAIRS={{0,1},{0,2},{1,2},{1,0},{2,0},{2,1}};
+    final int offset=new java.util.Random().nextInt(6);
+    final long epoch=android.os.SystemClock.uptimeMillis();
+    void device(Canvas c,int side,int kind,float k,float dy,float drift){
+        boolean phone=kind==0,pc=kind==2;
+        float w=phone?62:pc?132:119,h=phone?119:pc?77:89;
+        c.save();c.translate(side==0?-68:68,(side==0?-dy:dy)+(pc?-7:4)+20*(1-k));
+        c.rotate((side==0?-1:1)*((phone?11:pc?2:6)+drift*2+(1-k)*16));
+        c.scale(k,.55f+.45f*k);
+        if(pc){
+            fill(0xff36257c);c.drawRoundRect(-8,h/2,8,h/2+21,3,3,p);
+            c.drawRoundRect(-28,h/2+17,28,h/2+23,3,3,p);
+        }
+        float r=phone?13:pc?7:11;
+        fill(0xff9483c6);c.drawRoundRect(-w/2-4,-h/2-1,w/2+6,h/2+9,r+4,r+4,p);
+        fill(0xff261c4c);c.drawRoundRect(-w/2-5,-h/2-5,w/2+5,h/2+5,r+4,r+4,p);
+        scene(c,-w/2,-h/2,w,h,r,phone);
+        if(phone){fill(0xff261c4c);c.drawRoundRect(-10,-56,10,-52,3,3,p);}
+        if(!pc){fill(0xffefe7ff);c.drawRoundRect(-10,h/2-6,10,h/2-4,2,2,p);}
+        c.restore();
+    }
+    void transfer(Canvas c){
+        float s=Math.min(getWidth()/320f,getHeight()/128f);c.translate(getWidth()/2f,getHeight()/2f);c.scale(s,s);
+        float wave=(float)Math.sin(t*6.283185f);
+        for(int i=0;i<2;i++){
+            c.save();c.translate(i==0?-99:99,10+(i==0?wave:-wave)*4);
+            c.rotate(i==0?-7:7);fill(0xff36257c);
+            c.drawRoundRect(-41,-29,-6,-6,9,9,p);c.drawRoundRect(-41,-21,41,33,10,10,p);
+            fill(i==0?0xffa893ff:0xffd0f68b);c.drawRoundRect(-42,-13,42,34,11,11,p);
+            if(i==1){line(0xff302455,3);c.drawLine(-9,9,-2,16,p);c.drawLine(-2,16,11,3,p);}
+            c.restore();
+        }
+        for(int i=0;i<3;i++){
+            float u=(t+i/3f)%1,k=(float)Math.sin(u*Math.PI);
+            c.save();c.translate(177*u-88.5f,6-41*k);c.scale(k,k);c.rotate(32*u-16);
+            fill(i==0?0xffffeb9b:i==1?0xffffb095:0xffefe7ff);c.drawRoundRect(-14,-18,14,18,5,5,p);
+            line(0xff36257c,2);c.drawLine(-8,-5,8,-5,p);c.drawLine(-8,2,4,2,p);c.restore();
+        }
+        spark(c,0xffffb095,-136,-34,10+wave*2);spark(c,0xff6544c6,132,-36,10-wave*2);
+    }
     private void hero(Canvas c){
         float w=getWidth(),h=getHeight(),s=Math.min(w/326f,h/188f);
         c.translate(w*.5f,h*.5f);c.scale(s,s);
@@ -81,18 +121,18 @@ final class Art extends View {
         float twinkle=(float)Math.cos(t*12.56637f);
         float drift=(float)Math.cos(t*6.283185f);
         shape(c,0xffc7b5ff,1,1,81,10,.087f,t*6.283185f);
-        c.save();c.rotate(7+1.6f*drift,38,0);
-        fill(0xff9483c6);c.drawRoundRect(-42,-53+dy,126,60+dy,16,16,p);
-        fill(0xff2e2357);c.drawRoundRect(-43,-58+dy,125,55+dy,16,16,p);
-        scene(c,-36,-51+dy,154,99,10,false);
-        c.restore();
-        c.save();c.translate(-66,9-dy);c.rotate(-13-2.1f*drift);
-        fill(0xff9684c6);c.drawRoundRect(-35,-62,36,68,16,16,p);
-        fill(0xff261c4c);c.drawRoundRect(-36,-66,35,64,16,16,p);
-        scene(c,-31,-61,61,120,12,true);
-        fill(0xff2e2357);c.drawRoundRect(-10,-58,10,-54,2,2,p);
-        fill(0xffefe7ff);c.drawRoundRect(-10,54,10,56,1,1,p);
-        c.restore();
+        float cycle=(float)((android.os.SystemClock.uptimeMillis()-epoch)/3200.0);
+        if(floaty==null)cycle=0;
+        int n=(int)cycle;
+        float u=Math.max(0,(cycle-n-.73f)/.27f);u=u*u*(3-2*u);
+        int[] curr=PAIRS[(offset+n)%6],next=PAIRS[(offset+n+1)%6];
+        for(int i=1;i>=0;i--){
+            if(curr[i]==next[i])device(c,i,curr[i],1,dy,drift);
+            else{
+                float k=(float)Math.abs(Math.cos(Math.PI*u));
+                if(k>.01f)device(c,i,u<.5f?curr[i]:next[i],k,dy,drift);
+            }
+        }
         packets(c);
         shape(c,0xffd0f68b,-18,5,28+1.2f*twinkle,10,.065f,-t*6.283185f);
         c.save();c.translate(-17,5);c.scale(1.38f,1.38f);c.translate(-12,-12);
@@ -148,6 +188,7 @@ final class Art extends View {
     }
     @Override protected void onDraw(Canvas c){
         if(type==PAPER){paper(c);return;}
+        if(type==TRANSFER){transfer(c);return;}
         if(type==HERO){hero(c);return;}
         float scale=Math.min(getWidth(),getHeight())/24f;
         c.translate(getWidth()*.5f,getHeight()*.5f);
@@ -271,6 +312,8 @@ final class Art extends View {
                     c.rotate(90,12,12);
                 }break;
             case CLOSE:c.drawLine(5,5,19,19,p);c.drawLine(5,19,19,5,p);break;
+            case TABLET:c.drawRoundRect(3,2,21,22,3,3,p);c.drawLine(10,19,14,19,p);break;
+            case PC:c.drawRoundRect(1,3,23,17,2,2,p);c.drawLine(12,17,12,21,p);c.drawLine(7,21,17,21,p);break;
             case PHONE:c.drawRoundRect(6,2,18,22,3,3,p);c.drawLine(11,19,13,19,p);break;
             case PAUSE:fill(col);c.drawRoundRect(5,3,10,21,2,2,p);c.drawRoundRect(14,3,19,21,2,2,p);break;
             case PLAY:fill(col);path.moveTo(6,3);path.lineTo(21,12);path.lineTo(6,21);path.close();c.drawPath(path,p);break;
@@ -281,7 +324,7 @@ final class Art extends View {
     }
     @Override protected void onAttachedToWindow(){
         super.onAttachedToWindow();
-        if((type==PAPER||type==HERO||type==PULSE||type==ALBUM)&&ValueAnimator.areAnimatorsEnabled()&&History.prefs(getContext()).getBoolean("motion",true)){
+        if((type==PAPER||type==TRANSFER||type==HERO||type==PULSE||type==ALBUM)&&ValueAnimator.areAnimatorsEnabled()&&History.prefs(getContext()).getBoolean("motion",true)){
             floaty=ValueAnimator.ofFloat(0,1);floaty.setDuration(type==PAPER?24000:type==HERO?5500:2800);
             floaty.setInterpolator(new LinearInterpolator());floaty.setRepeatCount(ValueAnimator.INFINITE);
             floaty.addUpdateListener(v->{t=(Float)v.getAnimatedValue();invalidate();});

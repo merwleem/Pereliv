@@ -27,6 +27,12 @@ final class Player {
         generation=epoch;restart=false;
         MediaCodec decoder=MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
         codec=decoder;
+        if(android.os.Build.VERSION.SDK_INT>=30&&session.desktop()){
+            try{
+                if(decoder.getCodecInfo().getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency))
+                    format.setInteger(MediaFormat.KEY_LOW_LATENCY,1);
+            }catch(RuntimeException ignored){}
+        }
         decoder.configure(format,display,null,0);decoder.start();
         renderer=new Thread(()->{
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();

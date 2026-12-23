@@ -9,13 +9,14 @@ import com.google.android.material.color.utilities.*;
 /** The system palette is authoritative on Android 12+. Older devices can provide
  * a wallpaper seed, which Material Color Utilities expands into a tonal scheme. */
 final class Colors {
-    static final String[] NAMES={"Из обоев","Ирис","Океан","Шалфей","Коралл","Вишня"};
+    static final String[] NAMES={"Из обоев","Ирис","Океан","Шалфей","Коралл","Вишня","Свой цвет"};
     static final int[] SEEDS={0xff5a40c1,0xff5a40c1,0xff006ab4,0xff137555,0xffc65230,0xffb53871};
     final int seed;
     final DynamicScheme scheme;
     final boolean system;
     final int primary,onPrimary,container,onContainer,background,foreground,soft,muted,other,onOther,accent;
     static int seed(Context c,int index){
+        if(index==6)return History.prefs(c).getInt("custom",0xff7654ce);
         if(index!=0)return SEEDS[index];
         if(Build.VERSION.SDK_INT>=31)return c.getColor(android.R.color.system_accent1_500);
         if(Build.VERSION.SDK_INT>=27){
