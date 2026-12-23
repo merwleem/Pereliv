@@ -1,0 +1,24 @@
+-keep class ru.pereliv.flow.MainActivity { *; }
+-keep class ru.pereliv.flow.ScreenService { *; }
+-dontobfuscate
+-dontoptimize
+-dontwarn org.bouncycastle.**
+-dontwarn javax.naming.**
+-dontwarn javax.security.auth.kerberos.**
+-dontwarn java.lang.management.**
+-dontwarn java.security.cert.PKIXRevocationChecker*
+-dontwarn java.beans.**
+-dontwarn java.awt.**
+-dontwarn javax.swing.**
+-dontwarn java.util.logging.**
+-dontwarn javax.crypto.**
+-dontwarn java.nio.file.**
+-dontwarn java.lang.invoke.**
+-dontwarn javax.net.**
+-keep class ru.pereliv.flow.TouchService { *; }
+-dontwarn androidx.annotation.**
+
+-keep class ru.pereliv.flow.Inbox { *; }
+-keep class ru.pereliv.flow.Standby { *; }
+-keep class ru.pereliv.flow.MonitorActivity { *; }
+-keep class ru.pereliv.flow.ViewerService { *; }
