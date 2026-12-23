@@ -1,23 +1,17 @@
 Unicode true
-!include "MUI2.nsh"
+!include "LogicLib.nsh"
 !include "x64.nsh"
 Name "Перелив"
-OutFile "..\Pereliv-2.1-Windows-x64-Setup.exe"
+OutFile "..\Pereliv-2.4-Windows-x64-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Pereliv"
-SetCompressor /SOLID lzma
-SetCompressorDictSize 16
-!define MUI_ICON "..\win\dist\mark.ico"
-!define MUI_UNICON "..\win\dist\mark.ico"
-!define MUI_WELCOMEPAGE_TITLE "Перелив для Windows"
-!define MUI_WELCOMEPAGE_TEXT "Экран телефона и компьютера в одной сети Wi-Fi.$\r$\n$\r$\nЗакройте предыдущую версию перед установкой. Программа будет установлена для текущего пользователя. Java и FFmpeg уже в комплекте.$\r$\n$\r$\nДля подключения используйте Перелив 2.1 на Android."
-!insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN "$INSTDIR\Pereliv.exe"
-!insertmacro MUI_PAGE_FINISH
-!insertmacro MUI_UNPAGE_CONFIRM
-!insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "Russian"
+SetCompressor /SOLID zlib
+
+Icon "..\win\dist\mark.ico"
+UninstallIcon "..\win\dist\mark.ico"
+SilentInstall silent
+SilentUnInstall silent
+AutoCloseWindow true
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "Для установки требуется 64-разрядная Windows."
@@ -26,17 +20,50 @@ Function .onInit
 FunctionEnd
 Section
 SetShellVarContext current
-SetOutPath "$INSTDIR"
+InitPluginsDir
+SetOutPath "$PLUGINSDIR\bundle"
 File /r "..\win\dist\*"
+ClearErrors
+ExecWait '"$OUTDIR\runtime\bin\javaw.exe" -Dfile.encoding=UTF-8 -cp "$OUTDIR\*" ru.pereliv.flow.Setup "$INSTDIR"' $0
+IfErrors failed
+${If} $0 == 1
+  Quit
+${EndIf}
+${If} $0 != 0
+${AndIf} $0 != 2
+  Goto failed
+${EndIf}
+SetOutPath "$INSTDIR"
 WriteUninstaller "$INSTDIR\Uninstall.exe"
 CreateShortcut "$SMPROGRAMS\Перелив.lnk" "$INSTDIR\Pereliv.exe"
 CreateShortcut "$DESKTOP\Перелив.lnk" "$INSTDIR\Pereliv.exe"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayName" "Перелив"
-WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.1"
+WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.4"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayIcon" "$INSTDIR\Pereliv.exe"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+${If} $0 == 2
+  Exec '"$INSTDIR\Pereliv.exe"'
+${EndIf}
+Goto done
+failed:
+  MessageBox MB_ICONSTOP "Не удалось открыть установщик. Освободите место и повторите попытку."
+  SetErrorLevel 1
+done:
 SectionEnd
 Section "Uninstall"
+SetOutPath "$INSTDIR"
+ExecWait '"$INSTDIR\runtime\bin\javaw.exe" -Dfile.encoding=UTF-8 -cp "$INSTDIR\*" ru.pereliv.flow.Setup "$INSTDIR" remove' $0
+IfErrors fallback
+${If} $0 == 0
+  Goto removeApp
+${ElseIf} $0 == 1
+  Quit
+${EndIf}
+fallback:
+MessageBox MB_YESNO "Удалить Перелив?" IDYES removeApp
+Quit
+removeApp:
+SetOutPath "$TEMP"
 SetShellVarContext current
 Delete "$SMPROGRAMS\Перелив.lnk"
 Delete "$DESKTOP\Перелив.lnk"
