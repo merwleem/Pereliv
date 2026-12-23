@@ -157,6 +157,7 @@ public final class App extends JFrame {
         expired.start();try{dialog.setVisible(true);}finally{expired.stop();}
         return choice[0];
     }
+    JLabel brand;
     App(){
         super("flowly");setIconImage(new ImageIcon("mark.png").getImage());
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
@@ -165,7 +166,15 @@ public final class App extends JFrame {
         }});
         root.setBackground(BG);body.setOpaque(false);setContentPane(root);root.add(body);
         var foot=new JPanel(new BorderLayout());foot.setOpaque(false);pad(foot,12,28);foot.add(status);
-        foot.add(label("devoped by merwleem :P",12,FAINT),BorderLayout.EAST);root.add(foot,BorderLayout.SOUTH);
+        JButton credit=new JButton("developed by merwleem :P");
+        credit.setFont(font(12,false).deriveFont(Map.of(java.awt.font.TextAttribute.UNDERLINE,java.awt.font.TextAttribute.UNDERLINE_ON)));
+        credit.setForeground(PURPLE);credit.setContentAreaFilled(false);credit.setBorder(new EmptyBorder(4,8,4,0));
+        credit.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));credit.setToolTipText("https://t.me/merwleem");
+        credit.addActionListener(e->{
+            try{Desktop.getDesktop().browse(URI.create("https://t.me/merwleem"));}
+            catch(Exception missing){status.setText("Откройте t.me/merwleem в браузере");}
+        });
+        foot.add(credit,BorderLayout.EAST);root.add(foot,BorderLayout.SOUTH);
         pin.putClientProperty("JTextField.placeholderText","000 000");pin.setFont(font(28,true));pin.setMargin(new Insets(8,14,8,14));
         ip.putClientProperty("JTextField.placeholderText","IP устройства · необязательно");ip.setMargin(new Insets(10,14,10,14));
         pin.addActionListener(e->join());ip.addActionListener(e->join());
@@ -174,13 +183,16 @@ public final class App extends JFrame {
         audio.setSelected(pref.getBoolean("audio",false));
         audio.addActionListener(e->pref.putBoolean("audio",audio.isSelected()));
         discover();home(0);setVisible(true);
-        if(pref.getBoolean("updates",true))update(false);
+        new Welcome(this,brand).begin();
         new javax.swing.Timer(21600000,e->{if(pref.getBoolean("updates",true)&&job==null)update(false);}).start();
     }
     void home(int page){
         ((MotionPane)body).enter(page>=tab?1:-1);nearList=null;tab=page;body.removeAll();pin.setText("");
         JPanel top=new JPanel(new BorderLayout());top.setOpaque(false);pad(top,14,24);
-        JLabel brand=label(" flowly",25,INK);
+        brand=label(" flowly",25,INK);
+        brand.setToolTipText("Показать подсказки");
+        brand.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        brand.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(job==null)Welcome.guide(App.this);}});
         brand.setIcon(new ImageIcon(new ImageIcon("mark.png").getImage().getScaledInstance(42,42,Image.SCALE_SMOOTH)));top.add(brand,BorderLayout.WEST);
         JPanel tabs=row();String[] names={"Экран","Файлы","Устройства","Настройки"};
         for(int i=0;i<names.length;i++){
@@ -337,7 +349,7 @@ public final class App extends JFrame {
         Color seed=new Color(pref.getInt("accent",0x6344c5));
         PURPLE=seed;
         onPrimary=(seed.getRed()*299+seed.getGreen()*587+seed.getBlue()*114>147000)?new Color(0x15141a):Color.WHITE;
-        BG=mix(new Color(dark?0x101014:0xfdfbff),seed,5);
+        BG=new Color(dark?0x10182b:0xeff5ff);
         surface=mix(new Color(dark?0x232327:0xffffff),seed,3);
         SOFT=mix(surface,seed,dark?26:15);LIME=mix(surface,seed,dark?32:22);
         INK=new Color(dark?0xf7f2ff:0x211d2b);FAINT=new Color(dark?0xd4cfe0:0x565166);
@@ -420,7 +432,7 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.6",20,INK),17);
+        add(b,label("Обновления · 2.7",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
     }
