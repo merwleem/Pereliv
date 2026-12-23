@@ -399,7 +399,7 @@ public final class MainActivity extends Activity implements Session.Ui {
     private Dialog tour;
     private int installed(){
         try{return getPackageManager().getPackageInfo(getPackageName(),0).versionCode;}
-        catch(PackageManager.NameNotFoundException e){return 23;}
+        catch(PackageManager.NameNotFoundException e){return 24;}
     }
     private void welcome(boolean animate){
         if(page!=HOME||Session.active!=null||badge==null)return;
@@ -421,7 +421,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         target.setEnabled(false);
         root.addView(layer,new FrameLayout.LayoutParams(MATCH,MATCH));
         android.animation.ValueAnimator anim=android.animation.ValueAnimator.ofFloat(0,1);
-        anim.setDuration(760);anim.setStartDelay(120);
+        anim.setDuration(760);anim.setStartDelay(1000);
         anim.setInterpolator(new PathInterpolator(.32f,0,.15f,1));
         int[] origin=new int[2],end=new int[2];
         anim.addUpdateListener(a->{
@@ -1464,7 +1464,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         boolean autoUpdate=prefs.getBoolean("updates",true);
         add(right,toggle(Art.DOWN,"Автообновления","Скачивать новые версии с GitHub",autoUpdate,()->{prefs.edit().putBoolean("updates",!autoUpdate).apply();redraw();}),12);
         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
-        add(right,center("flowly  ·  2.8.1",14,muted,450),24);
+        add(right,center("flowly  ·  2.9",14,muted,450),24);
         TextView credit=center("developed by merwleem :P",14,primary,500);
         credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
         credit.setMinHeight(d(48));
@@ -2286,6 +2286,61 @@ public final class MainActivity extends Activity implements Session.Ui {
             positionTools(s,gap,align);
         }
     }
+    // Keep only a tiny, blurred sample of flowly's UI, never the video surface.
+    private Bitmap frostSample(){
+        if(root.getWidth()<8||root.getHeight()<8||display!=null)return null;
+        int w=Math.max(8,Math.min(240,root.getWidth()/6));
+        int h=Math.max(8,Math.min(240,root.getHeight()/6));
+        Bitmap sample=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        Canvas out=new Canvas(sample);
+        out.drawColor(bg);
+        out.scale(w/(float)root.getWidth(),h/(float)root.getHeight());
+        try{root.draw(out);}catch(RuntimeException unsupported){return null;}
+        return Bitmap.createScaledBitmap(sample,Math.max(4,w/3),Math.max(4,h/3),true);
+    }
+    private void screenTransition(boolean opening,Bitmap sample){
+        FrameLayout veil=new FrameLayout(this);
+        veil.setBackgroundColor(bg);
+        ImageView haze=new ImageView(this);
+        if(sample!=null){
+            haze.setImageBitmap(sample);
+            haze.setScaleType(ImageView.ScaleType.FIT_XY);
+            haze.setAlpha(.78f);
+            if(Build.VERSION.SDK_INT>=31&&root.isHardwareAccelerated()){
+                float blur=Math.max(1,d(12));
+                haze.setRenderEffect(RenderEffect.createBlurEffect(blur,blur,Shader.TileMode.CLAMP));
+            }
+        }
+        veil.addView(haze,new FrameLayout.LayoutParams(MATCH,MATCH));
+        FrameLayout mark=new FrameLayout(this);
+        mark.setBackground(round(tonal,28));
+        mark.addView(new Art(this,opening?Art.CAST:Art.CHECK,onTonal),
+                new FrameLayout.LayoutParams(d(32),d(32),Gravity.CENTER));
+        veil.addView(mark,new FrameLayout.LayoutParams(d(76),d(76),Gravity.CENTER));
+        veil.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        root.addView(veil,new FrameLayout.LayoutParams(MATCH,MATCH));
+        android.animation.ValueAnimator anim=android.animation.ValueAnimator.ofFloat(0,1);
+        anim.setDuration(480);
+        anim.setInterpolator(new LinearInterpolator());
+        anim.addUpdateListener(a->{
+            if(veil.getParent()!=root){a.cancel();return;}
+            float t=(float)a.getAnimatedValue();
+            float u=t*t*(3-2*t);
+            float zoom=1+.09f*(opening?u:1-u);
+            haze.setScaleX(zoom);haze.setScaleY(zoom);
+            float k=.84f+.18f*(float)Math.sin(t*Math.PI);
+            mark.setScaleX(k);mark.setScaleY(k);
+            mark.setAlpha(Math.min(1,t*7));
+            veil.setAlpha(1-u);
+        });
+        anim.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator a){
+                root.removeView(veil);haze.setImageDrawable(null);
+            }
+        });
+        anim.start();
+    }
+
     @Override public void redraw(){
         if(isDestroyed()||isFinishing())return;
         if(pin!=null)digits=pin.getText().toString();
@@ -2312,6 +2367,10 @@ public final class MainActivity extends Activity implements Session.Ui {
         }
         if(page!=ENTRY)hideKeys();
         int screen=s==null?page:100+s.phase.ordinal();
+        boolean wasSharing=lastScreen==100+WATCH.ordinal()||lastScreen==100+LIVE.ordinal();
+        boolean sharing=watching||(s!=null&&s.phase==LIVE);
+        boolean transition=motion()&&lastScreen>=0&&wasSharing!=sharing;
+        Bitmap prior=transition&&sharing?frostSample():null;
         entering=screen!=lastScreen;
         int savedScroll=entering||pageScroll==null?0:pageScroll.getScrollY();
         lastScreen=screen;pageScroll=null;
@@ -2337,10 +2396,23 @@ public final class MainActivity extends Activity implements Session.Ui {
             case DONE:finished(s);break;
             default:waiting(s);
         }
+        if(transition){
+            if(sharing)screenTransition(true,prior);
+            else{
+                // Sample the destination after layout. Never retain the disconnected screen.
+                View destination=root.getChildAt(root.getChildCount()-1);
+                if(destination!=null)destination.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){
+                    @Override public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
+                        v.removeOnLayoutChangeListener(this);
+                        if(v.getParent()==root&&lastScreen==screen&&motion())screenTransition(false,frostSample());
+                    }
+                });
+            }
+        }
         if(pageScroll!=null){
             ScrollView here=pageScroll;
             if(savedScroll>0)here.post(()->{if(here==pageScroll)here.scrollTo(0,savedScroll);});
-            if(entering&&motion()){
+            if(entering&&!transition&&motion()){
                 cascade(left,0);cascade(right,wide?35:65);
             }
         }
