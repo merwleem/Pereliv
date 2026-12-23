@@ -12,6 +12,7 @@ final class Colors {
     static final String[] NAMES={"Из обоев","Ирис","Океан","Шалфей","Коралл","Вишня","Свой цвет"};
     static final int[] SEEDS={0xff5a40c1,0xff5a40c1,0xff006ab4,0xff137555,0xffc65230,0xffb53871};
     final int seed;
+    final BunnyPalette bunny;
     final DynamicScheme scheme;
     final boolean system;
     final int primary,onPrimary,container,onContainer,background,foreground,soft,muted,other,onOther,accent;
@@ -43,7 +44,8 @@ final class Colors {
         onPrimary=system?c.getColor(dark?android.R.color.system_accent1_800:android.R.color.system_accent1_0):scheme.getOnPrimary();
         container=system?c.getColor(dark?android.R.color.system_accent1_700:android.R.color.system_accent1_100):scheme.getPrimaryContainer();
         onContainer=scheme.getOnPrimaryContainer();
-        background=scheme.getSurface();foreground=scheme.getOnSurface();
+        bunny=new BunnyPalette(seed,dark);
+        background=bunny.surface;foreground=scheme.getOnSurface();
         soft=scheme.getSurfaceContainer();
         muted=scheme.getOnSurfaceVariant();
         other=scheme.getTertiaryContainer();onOther=scheme.getOnTertiaryContainer();
@@ -51,6 +53,9 @@ final class Colors {
     }
     int art(int original){
         switch(original){
+            case 0xffebddff:case 0xffefe7ff:return scheme.primaryPalette.tone(94);
+            case 0xff302455:case 0xff2c205a:return scheme.tertiaryPalette.tone(18);
+            case 0xffffeb9b:return scheme.tertiaryPalette.tone(96);
             case 0xffc7b5ff:return scheme.primaryPalette.tone(scheme.isDark?40:78);
             case 0xff6544c6:return scheme.primaryPalette.tone(scheme.isDark?80:40);
             case 0xff6244d3:return scheme.primaryPalette.tone(44);

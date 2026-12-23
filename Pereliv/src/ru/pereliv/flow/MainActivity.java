@@ -191,28 +191,12 @@ public final class MainActivity extends Activity implements Session.Ui {
         wide=c.screenWidthDp>=760;
         int theme=prefs.getInt("theme",0);
         if(theme!=0)dark=theme==2;
-        bg=dark?0xff10182b:0xffeff5ff;
-        ink=dark?0xfff0ecfa:0xff211d30;
-        muted=dark?0xffc7c1d5:0xff5d586c;
-        primary=dark?0xffc9b9ff:0xff5a40c1;
-        onPrimary=dark?0xff281365:0xffffffff;
-        tonal=dark?0xff403564:0xffe9e1ff;
-        onTonal=dark?0xffefe7ff:0xff37247c;
-        soft=dark?0xff27232f:0xfff1edf8;
-        accent=dark?0xffd0f68b:0xffcff589;
-        green=dark?0xff344828:0xffdaf5b8;
-        onGreen=dark?0xffdefaae:0xff2b491b;
-        error=dark?0xffffb4ab:0xffb52b2e;
-        redBox=dark?0xff613230:0xffffdfdc;
-        overlay=0xee342f48;overlayText=0xff2c205a;overlayChip=0xffe6ddff;overlayPanel=0xe6282337;
         int choice=prefs.getInt("palette",0);
-        if(choice==1||(choice==0&&Build.VERSION.SDK_INT<27)){
-            colors=null;chosenPalette=choice;return;
-        }
+        if(choice==0&&Build.VERSION.SDK_INT<27)choice=1;
         if(colors==null||chosenPalette!=choice||dark!=colors.scheme.isDark){
             colors=new Colors(this,choice,dark);chosenPalette=choice;
         }
-        ink=colors.foreground;muted=colors.muted;
+        bg=colors.background;ink=colors.foreground;muted=colors.muted;
         primary=colors.primary;onPrimary=colors.onPrimary;
         tonal=colors.container;onTonal=colors.onContainer;soft=colors.soft;
         green=colors.other;onGreen=colors.onOther;accent=colors.accent;
@@ -226,6 +210,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         int background=black?Color.BLACK:bg;
         root.setBackgroundColor(background);
         Window window=getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(background));
         if(Build.VERSION.SDK_INT>=30){
             WindowInsetsController c=window.getInsetsController();
             if(c!=null){
@@ -330,9 +315,11 @@ public final class MainActivity extends Activity implements Session.Ui {
         final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
         final long birth=SystemClock.uptimeMillis();
         final boolean live;
-        final int coat,face;
-        Bunny(boolean live,int coat,int face){
-            super(MainActivity.this);this.live=live&&motion();this.coat=coat;this.face=face;
+        final int coat,face,spark;
+        Bunny(boolean live){
+            super(MainActivity.this);this.live=live&&motion();
+            BunnyPalette palette=colors.bunny;
+            coat=palette.tile;face=palette.face;spark=palette.spark;
         }
     final Path head=new Path();
     {
@@ -404,16 +391,15 @@ public final class MainActivity extends Activity implements Session.Ui {
             float blink=Math.min(1,Math.abs(t%2.8f-1.6f)*9);
             c.save();c.scale(1,.12f+.88f*blink,43,64);c.drawPath(eye,brush);c.restore();
             float k=1+.22f*(float)Math.sin(t*5);
-            c.scale(k,k,73,59);brush.setColor(coat==BLUE?0xff23dcff:coat);c.drawPath(star,brush);
+            c.scale(k,k,73,59);brush.setColor(spark);c.drawPath(star,brush);
             c.restore();if(live&&isShown())postInvalidateOnAnimation();
         }
     }
-    static final int BLUE=0xff040961;
     private Bunny badge;
     private Dialog tour;
     private int installed(){
         try{return getPackageManager().getPackageInfo(getPackageName(),0).versionCode;}
-        catch(PackageManager.NameNotFoundException e){return 20;}
+        catch(PackageManager.NameNotFoundException e){return 22;}
     }
     private void welcome(boolean animate){
         if(page!=HOME||Session.active!=null||badge==null)return;
@@ -425,38 +411,45 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(!animate||!motion()){root.post(done);return;}
         FrameLayout layer=new FrameLayout(this);
         layer.setClickable(true);
-        View sky=new View(this);sky.setBackgroundColor(BLUE);
+        View sky=new View(this);sky.setBackgroundColor(bg);
         layer.addView(sky,new FrameLayout.LayoutParams(MATCH,MATCH));
-        Bunny flyer=new Bunny(false,BLUE,Color.WHITE);
+        // Keep the real header view, including its palette, for the entire flight.
+        FrameLayout slot=(FrameLayout)target.getParent();
+        slot.removeView(target);
         int size=d(156);
-        layer.addView(flyer,new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
-        target.setAlpha(0f);
+        layer.addView(target,new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
+        target.setEnabled(false);
         root.addView(layer,new FrameLayout.LayoutParams(MATCH,MATCH));
-        layer.post(()->{
-            if(!layer.isAttachedToWindow())return;
-            int[] start=new int[2],end=new int[2];
-            flyer.getLocationInWindow(start);target.getLocationInWindow(end);
-            float dx=end[0]-start[0]+(target.getWidth()-size)*.5f;
-            float dy=end[1]-start[1]+(target.getHeight()-size)*.5f;
-            float scale=target.getWidth()/(float)size;
-            android.animation.ValueAnimator anim=android.animation.ValueAnimator.ofFloat(0,1);
-            anim.setDuration(760);anim.setStartDelay(160);
-            anim.setInterpolator(new PathInterpolator(.32f,0,.15f,1));
-            anim.addUpdateListener(a->{
-                float u=(float)a.getAnimatedValue();
-                sky.setAlpha(Math.max(0,1-u*1.35f));
-                flyer.setTranslationX(dx*u);flyer.setTranslationY(dy*u-d(42)*4*u*(1-u));
-                float z=1+(scale-1)*u;
-                flyer.setScaleX(z);flyer.setScaleY(z);
-                flyer.setRotation(-10*(float)Math.sin(Math.PI*u));
-            });
-            anim.addListener(new android.animation.AnimatorListenerAdapter(){
-                public void onAnimationEnd(android.animation.Animator a){
-                    target.setAlpha(1);root.removeView(layer);done.run();
-                }
-            });
-            layer.setOnClickListener(v->anim.end());anim.start();
+        android.animation.ValueAnimator anim=android.animation.ValueAnimator.ofFloat(0,1);
+        anim.setDuration(760);anim.setStartDelay(120);
+        anim.setInterpolator(new PathInterpolator(.32f,0,.15f,1));
+        int[] origin=new int[2],end=new int[2];
+        anim.addUpdateListener(a->{
+            if(!layer.isAttachedToWindow()||slot.getWidth()==0)return;
+            float u=(float)a.getAnimatedValue();
+            layer.getLocationInWindow(origin);slot.getLocationInWindow(end);
+            float dx=end[0]-origin[0]+slot.getWidth()*.5f-target.getLeft()-size*.5f;
+            float dy=end[1]-origin[1]+slot.getHeight()*.5f-target.getTop()-size*.5f;
+            float scale=slot.getWidth()/(float)size;
+            sky.setAlpha(Math.max(0,1-u*1.35f));
+            target.setTranslationX(dx*u);target.setTranslationY(dy*u-d(42)*4*u*(1-u));
+            float z=1+(scale-1)*u;
+            target.setScaleX(z);target.setScaleY(z);
+            target.setRotation(-10*(float)Math.sin(Math.PI*u));
         });
+        anim.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator a){
+                if(target.getParent()!=layer)return;
+                layer.removeView(target);root.removeView(layer);
+                target.setTranslationX(0);target.setTranslationY(0);
+                target.setScaleX(1);target.setScaleY(1);target.setRotation(0);
+                target.setEnabled(true);
+                slot.addView(target,new FrameLayout.LayoutParams(MATCH,MATCH));
+                done.run();
+            }
+        });
+        layer.setOnClickListener(v->anim.end());
+        layer.post(()->{if(layer.isAttachedToWindow())anim.start();else done.run();});
     }
     private void tourStep(int i){
         String[] titles={"Привет! Я зайчик flowly","Покажем экран?","А ещё можно отправлять файлы"};
@@ -464,7 +457,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             "Нажми «Показать экран». На втором устройстве выбери «Смотреть экран» и введи код. Управление разрешай только тем, кому доверяешь.",
             "Открой «Файлы», выбери фото или документ и передай код получателю. Чтобы снова увидеть подсказки, нажми на зайчика вверху."};
         tour=sheet("Знакомство  ·  "+(i+1)+" из 3","",(dlg,col)->{
-            Bunny guide=new Bunny(true,BLUE,Color.WHITE);
+            Bunny guide=new Bunny(true);
             int side=d(getResources().getConfiguration().screenHeightDp<480?68:112);
             LinearLayout.LayoutParams layout=lp(side,side);layout.gravity=Gravity.CENTER_HORIZONTAL;layout.topMargin=d(14);
             col.addView(guide,layout);
@@ -494,10 +487,12 @@ public final class MainActivity extends Activity implements Session.Ui {
         LinearLayout top=row();
         top.setPadding(d(edge-5),d(6),d(edge-5),d(6));
         if(home){
-            space(top,5);badge=new Bunny(false,primary,onPrimary);
+            space(top,5);badge=new Bunny(false);
             badge.setContentDescription("Зайчик flowly · Показать подсказки");
             badge.setOnClickListener(v->{if(tour==null)tourStep(0);});
-            top.addView(badge,lp(d(40),d(40)));space(top,9);
+            FrameLayout slot=new FrameLayout(this);
+            slot.addView(badge,new FrameLayout.LayoutParams(MATCH,MATCH));
+            top.addView(slot,lp(d(40),d(40)));space(top,9);
             TextView wordmark=text("flowly",23,ink,700);
             wordmark.setSingleLine();wordmark.setAutoSizeTextTypeUniformWithConfiguration(13,23,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             top.addView(wordmark,new LinearLayout.LayoutParams(0,d(40),1));
@@ -532,7 +527,7 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
     private void hero(){
         FrameLayout art=new FrameLayout(this);
-        art.setBackground(round(colors==null?(dark?0xff453867:0xffe6ddff):tonal,wide?58:44));
+        art.setBackground(round(tonal,wide?58:44));
         art.setClipToOutline(true);
         Art picture=new Art(this,Art.HERO,primary);picture.palette=colors;
         art.addView(picture,new FrameLayout.LayoutParams(MATCH,MATCH));
@@ -561,7 +556,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         LinearLayout row=row();pad(row,18,18);row.setMinimumHeight(d(wide?102:90));
         FrameLayout circle=new FrameLayout(this);
         circle.setBackground(round(send?accent:(dark?primary:0xffffffff),send?18:32));
-        circle.addView(new Art(this,send?Art.CAST:Art.TV,colors==null?0xff36236c:colors.scheme.primaryPalette.tone(20)),new FrameLayout.LayoutParams(d(27),d(27),Gravity.CENTER));
+        circle.addView(new Art(this,send?Art.CAST:Art.TV,colors.scheme.primaryPalette.tone(20)),new FrameLayout.LayoutParams(d(27),d(27),Gravity.CENTER));
         row.addView(circle,lp(d(50),d(50)));space(row,14);
         LinearLayout stack=column();
         String label=send?"Показать экран":"Смотреть экран";
@@ -1469,7 +1464,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         boolean autoUpdate=prefs.getBoolean("updates",true);
         add(right,toggle(Art.DOWN,"Автообновления","Скачивать новые версии с GitHub",autoUpdate,()->{prefs.edit().putBoolean("updates",!autoUpdate).apply();redraw();}),12);
         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
-        add(right,center("flowly  ·  2.7",14,muted,450),24);
+        add(right,center("flowly  ·  2.8",14,muted,450),24);
         TextView credit=center("developed by merwleem :P",14,primary,500);
         credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
         credit.setMinHeight(d(48));
@@ -1777,7 +1772,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             handler.post(this::unlockViewer);
         }
         if(s.phase==PERMIT){h="Подтвердите показ";sub="Выберите, что показывать на устройстве «"+s.peer+"», и нажмите системную кнопку запуска.";}
-        left.addView(new Art(this,Art.PULSE,accent),lp(d(96),d(96)));
+        Art pulse=new Art(this,Art.PULSE,accent);pulse.palette=colors;left.addView(pulse,lp(d(96),d(96)));
         TextView headline=text(h,wide?38:32,ink,700);add(left,headline,22);add(left,text(sub,16,muted,400),10);
         if(!s.host)add(right,note(Art.TV,"Ваше устройство\n"+s.name,onTonal,tonal),wide?0:25);
         if(s.phase==PENDING)trustButton(s);
