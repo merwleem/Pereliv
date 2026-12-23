@@ -65,25 +65,25 @@ public final class Bunny {
         star.quadTo(71.5f,58f,72.5f,55f);
         star.closePath();
     }
-    static void draw(Graphics graphics,double x,double y,double size,double t){
+    static void draw(Graphics graphics,double x,double y,double size,double t,Color tile,Color face,Color spark){
         Graphics2D g=(Graphics2D)graphics.create();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
         g.translate(x,y);g.scale(size/108,size/108);
-        g.setColor(BLUE);g.fillRoundRect(0,0,108,108,68,68);
+        g.setColor(tile);g.fillRoundRect(0,0,108,108,68,68);
         double bob=Math.sin(t*3);
         g.translate(0,-bob*3);g.rotate(.105*bob,54,68);
-        g.setColor(Color.WHITE);g.fill(head);
-        g.setColor(BLUE);g.fill(wink);g.fill(nose);
+        g.setColor(face);g.fill(head);
+        g.setColor(tile);g.fill(wink);g.fill(nose);
         AffineTransform saved=g.getTransform();
         g.translate(43,64);g.scale(1,.12+.88*Math.min(1,Math.abs(t%2.8-1.6)*9));g.translate(-43,-64);
         g.fill(eye);g.setTransform(saved);
         double k=1+.22*Math.sin(t*5);
         g.translate(73,59);g.scale(k,k);g.translate(-73,-59);
-        g.setColor(new Color(0x23dcff));g.fill(star);g.dispose();
+        g.setColor(spark);g.fill(star);g.dispose();
     }
     public static void main(String[] args)throws Exception{
         BufferedImage image=new BufferedImage(256,256,BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g=image.createGraphics();draw(g,0,0,256,0);g.dispose();
+        Graphics2D g=image.createGraphics();draw(g,0,0,256,0,BLUE,Color.WHITE,new Color(0x23dcff));g.dispose();
         ImageIO.write(image,"PNG",new File(args[0]));
     }
 }

@@ -193,7 +193,7 @@ public final class App extends JFrame {
         brand.setToolTipText("Показать подсказки");
         brand.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         brand.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(job==null)Welcome.guide(App.this);}});
-        brand.setIcon(new ImageIcon(new ImageIcon("mark.png").getImage().getScaledInstance(42,42,Image.SCALE_SMOOTH)));top.add(brand,BorderLayout.WEST);
+        brand.setIcon(bunnyIcon(42));top.add(brand,BorderLayout.WEST);
         JPanel tabs=row();String[] names={"Экран","Файлы","Устройства","Настройки"};
         for(int i=0;i<names.length;i++){
             int j=i;JButton nav=button(j==page?names[j]:"",j==page?PURPLE:SOFT,j==page?onPrimary:INK,()->{if(tab!=j)home(j);});
@@ -338,7 +338,24 @@ public final class App extends JFrame {
         sc.getViewport().setBackground(BG);sc.setBackground(BG);body.add(sc);
     }
     static final java.util.prefs.Preferences pref=java.util.prefs.Preferences.userNodeForPackage(App.class);
-    static Color surface,onPrimary;
+    static Color surface,onPrimary,bunnyTile,bunnyFace,bunnySpark;
+    static Color contrastInk(Color c){
+        double y=0;
+        for(int i=0;i<3;i++){
+            double v=((c.getRGB()>>(16-8*i))&255)/255.;
+            y+=(i==0?.2126:i==1?.7152:.0722)*(v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));
+        }
+        return y>.179?Color.BLACK:Color.WHITE;
+    }
+    static Icon bunnyIcon(int size){
+        return new Icon(){
+            public int getIconWidth(){return size;}
+            public int getIconHeight(){return size;}
+            public void paintIcon(Component c,Graphics g,int x,int y){
+                Bunny.draw(g,x,y,size,0,bunnyTile,bunnyFace,bunnySpark);
+            }
+        };
+    }
     static Color mix(Color a,Color b,int amount){
         int k=100-amount;
         return new Color((a.getRed()*k+b.getRed()*amount)/100,(a.getGreen()*k+b.getGreen()*amount)/100,(a.getBlue()*k+b.getBlue()*amount)/100);
@@ -349,7 +366,11 @@ public final class App extends JFrame {
         Color seed=new Color(pref.getInt("accent",0x6344c5));
         PURPLE=seed;
         onPrimary=(seed.getRed()*299+seed.getGreen()*587+seed.getBlue()*114>147000)?new Color(0x15141a):Color.WHITE;
-        BG=new Color(dark?0x10182b:0xeff5ff);
+        BG=mix(new Color(dark?0x101010:0xffffff),seed,dark?10:8);
+        float[] hsb=Color.RGBtoHSB(seed.getRed(),seed.getGreen(),seed.getBlue(),null);
+        bunnyTile=Color.getHSBColor(hsb[0],hsb[1],dark?.92f:.82f);
+        bunnyFace=contrastInk(bunnyTile);
+        bunnySpark=Color.getHSBColor(hsb[1]<.05f?.11f:(hsb[0]+.85f)%1,.76f,bunnyFace==Color.WHITE?.65f:1f);
         surface=mix(new Color(dark?0x232327:0xffffff),seed,3);
         SOFT=mix(surface,seed,dark?26:15);LIME=mix(surface,seed,dark?32:22);
         INK=new Color(dark?0xf7f2ff:0x211d2b);FAINT=new Color(dark?0xd4cfe0:0x565166);
@@ -432,7 +453,7 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.7",20,INK),17);
+        add(b,label("Обновления · 2.8",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
     }

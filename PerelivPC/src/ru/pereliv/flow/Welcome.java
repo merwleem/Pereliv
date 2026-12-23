@@ -6,7 +6,7 @@ import java.awt.event.*;
 import static ru.pereliv.flow.App.*;
 
 final class Welcome extends JComponent {
-    static final String VERSION="2.7";
+    static final String VERSION="2.8";
     final App app;
     final JLabel target;
     final long start=System.nanoTime();
@@ -36,12 +36,12 @@ final class Welcome extends JComponent {
     }
     protected void paintComponent(Graphics graphics){
         Graphics2D g=(Graphics2D)graphics.create();
-        g.setColor(new Color(4,9,97,(int)(255*Math.max(0,1-u*1.35))));g.fillRect(0,0,getWidth(),getHeight());
+        g.setColor(new Color(BG.getRed(),BG.getGreen(),BG.getBlue(),(int)(255*Math.max(0,1-u*1.35))));g.fillRect(0,0,getWidth(),getHeight());
         Point dest=SwingUtilities.convertPoint(target,21,target.getHeight()/2,this);
         double size=156-114*u;
         double x=getWidth()*.5*(1-u)+dest.x*u-size/2;
         double y=getHeight()*.5*(1-u)+dest.y*u-size/2-160*u*(1-u);
-        Bunny.draw(g,x,y,size,0);g.dispose();
+        Bunny.draw(g,x,y,size,0,bunnyTile,bunnyFace,bunnySpark);g.dispose();
     }
     static void guide(App app){
         JDialog dialog=new JDialog(app,"Знакомство с flowly",true);
@@ -51,7 +51,7 @@ final class Welcome extends JComponent {
         boolean motion=pref.getBoolean("motion",true);
         JComponent host=new JComponent(){
             protected void paintComponent(Graphics g){
-                Bunny.draw(g,(getWidth()-112)/2.,4,112,motion?(System.nanoTime()-born)/1e9:0);
+                Bunny.draw(g,(getWidth()-112)/2.,4,112,motion?(System.nanoTime()-born)/1e9:0,bunnyTile,bunnyFace,bunnySpark);
             }
         };
         host.setPreferredSize(new Dimension(384,120));box.add(host,BorderLayout.NORTH);
