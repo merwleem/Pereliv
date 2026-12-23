@@ -123,7 +123,7 @@ final class Link implements Closeable {
     private BigInteger[] proof() throws IOException {return new BigInteger[]{number(),number()};}
 
     private void authenticate(boolean host,String code,String fingerprint) throws Exception {
-        if(!code.matches("[0-9]{6}|[A-Za-z0-9_-]{43}"))throw new IOException("PIN format");
+        if(!code.matches("[0-9]{6}|[a-f0-9]{32}|[A-Za-z0-9_-]{43}"))throw new IOException("PIN format");
         String me=(host?"send/":"view/")+fingerprint;
         String them=(host?"view/":"send/")+fingerprint;
         char[] secret=code.toCharArray();
@@ -142,6 +142,7 @@ final class Link implements Closeable {
         p.validateRound3PayloadReceived(new JPAKERound3Payload(them,number()),key);
     }
 
+    String peerType="";
     String names(String name) throws IOException {
         byte[] b=(name+V21).getBytes("UTF-8");
         out.writeShort(b.length);
@@ -152,6 +153,7 @@ final class Link implements Closeable {
         b=new byte[n];
         in.readFully(b);
         String rawName=new String(b,"UTF-8");
+        peerType=rawName.startsWith("\u200b")?"pc":rawName.startsWith("\u200c")?"tablet":rawName.startsWith("\u200d")?"phone":"";
         resumeVideo=rawName.endsWith(V21);
         remembers=rawName.endsWith(V18);
         multi=rawName.endsWith(V15);

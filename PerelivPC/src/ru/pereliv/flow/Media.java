@@ -12,8 +12,13 @@ final class Media {
     final Flow f;
     volatile SourceDataLine output;
     volatile Process decoder;
-    OutputStream feed;
-    boolean shown;
+    volatile OutputStream feed;
+    final boolean fast=App.pref.getBoolean("fast",true);
+    java.util.concurrent.ArrayBlockingQueue<byte[]> pending;
+    boolean recovering;
+    long lastSync;
+    static final byte[] AUD={0,0,0,1,9,(byte)240};
+    volatile boolean shown;
     int width,height;
     Media(Flow flow){f=flow;}
     Process run(String... args)throws IOException{
@@ -40,24 +45,48 @@ final class Media {
     }
     void decoder(int w,int h,byte[] sps,byte[] pps)throws Exception{
         Process old=decoder;decoder=null;if(old!=null)old.destroyForcibly();
-        Process p=run("-probesize","32","-analyzeduration","0","-flags","low_delay","-threads","2","-f","h264","-i","pipe:0","-an","-vf","scale="+w+":"+h+":flags=fast_bilinear","-pix_fmt","bgr24","-fps_mode","passthrough","-f","rawvideo","pipe:1");
+        int max=fast?1152:2048;
+        double scale=Math.min(1,max/(double)Math.max(w,h));
+        final int outW=(int)Math.round(w*scale),outH=(int)Math.round(h*scale);
+        Process p=run("-filter_threads","2","-probesize","32","-analyzeduration","0","-flags","low_delay","-thread_type","slice","-threads","2","-f","h264","-blocksize","4096","-i","pipe:0","-an","-vf","scale="+outW+":"+outH+":flags=fast_bilinear","-pix_fmt","bgr24","-fps_mode","passthrough","-threads","1","-flush_packets","1","-f","rawvideo","pipe:1");
         decoder=p;feed=new BufferedOutputStream(p.getOutputStream(),65536);
         work(()->{
             try(InputStream video=p.getInputStream()){
                 BufferedImage[] frames=new BufferedImage[3];
-                for(int i=0;i<3;i++)frames[i]=new BufferedImage(w,h,BufferedImage.TYPE_3BYTE_BGR);
+                for(int i=0;i<3;i++)frames[i]=new BufferedImage(outW,outH,BufferedImage.TYPE_3BYTE_BGR);
                 int i=0;
                 while(!f.closed&&decoder==p){
                     BufferedImage img=frames[i++%3];byte[] b=((DataBufferByte)img.getRaster().getDataBuffer()).getData();
-                    if(video.readNBytes(b,0,b.length)!=b.length)break;
+                    int offset=0;
+                    while(offset<b.length){
+                        int bytes=video.read(b,offset,b.length-offset);
+                        if(bytes<0)break;
+                        offset+=bytes;
+                    }
+                    if(offset<b.length)break;
                     if(decoder==p&&!f.closed)f.ui.canvas.present(f,img);
                 }
             }catch(Exception ignored){}
             if(!f.closed&&decoder==p)f.stop("Не удалось декодировать видео");
         });
-        annex(sps);annex(pps);feed.flush();
+        OutputStream sink=feed;
+        annex(sink,sps);annex(sink,pps);sink.flush();
+        recovering=false;
+        var queue=new java.util.concurrent.ArrayBlockingQueue<byte[]>(fast?3:12);
+        pending=queue;
+        work(()->{
+            try{
+                while(!f.closed&&decoder==p){
+                    byte[] data=queue.poll(250,java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if(data==null)continue;
+                    annex(sink,data);
+                    // Delimit this access unit even when Android stops producing frames.
+                    sink.write(AUD);sink.flush();
+                }
+            }catch(Exception e){if(!f.closed&&decoder==p)f.stop("Видеопоток прерван");}
+        });
     }
-    void annex(byte[] b)throws IOException{
+    void annex(OutputStream feed,byte[] b)throws IOException{
         if(b.length==0)return;
         if(b.length>3&&b[0]==0&&b[1]==0&&(b[2]==1||b[2]==0&&b[3]==1)){feed.write(b);return;}
         byte[] prefix={0,0,0,1};
@@ -84,34 +113,72 @@ final class Media {
                 f.ui.later(f,()->f.ui.active(f));continue;
             }
             f.check(t==Link.FRAME&&feed!=null);
-            int size=d.readInt();d.readLong();d.readInt();
-            annex(bytes(size,Link.MAX_FRAME));feed.flush();
+            int size=d.readInt();d.readLong();int flags=d.readInt();
+            byte[] data=bytes(size,Link.MAX_FRAME);
+            boolean key=(flags&1)!=0;
+            if(key&&fast)pending.clear();
+            if(pending.remainingCapacity()==0){
+                pending.clear();recovering=true;
+            }
+            if(recovering&&!key){
+                long now=System.nanoTime();
+                if(f.link.resumeVideo&&(lastSync==0||now-lastSync>400000000L)){lastSync=now;f.link.signal(Link.SHOW);}
+                continue;
+            }
+            recovering=false;pending.offer(data);
         }
     }
+    final GraphicsDevice primary=GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
+    int target,frames;
+    long sample;
+    boolean dxgi;
     void capture()throws Exception{
-        Rectangle bounds=new Rectangle();
-        for(GraphicsDevice gd:GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices())
-            bounds=bounds.union(gd.getDefaultConfiguration().getBounds());
-        double ratio=Math.min(1,1440.0/Math.max(bounds.width,bounds.height));
-        width=Math.max(32,(int)(bounds.width*ratio)/2*2);height=Math.max(32,(int)(bounds.height*ratio)/2*2);
-        Process p=run("-f","gdigrab","-framerate","30","-draw_mouse","1","-i","desktop","-an",
-            "-vf","scale="+width+":"+height+":flags=fast_bilinear","-pix_fmt","yuv420p","-c:v","libx264","-profile:v","baseline",
-            "-preset","ultrafast","-tune","zerolatency","-crf","23","-maxrate","7M","-bufsize","3M",
-            "-x264-params","aud=1:repeat-headers=1:keyint=30:scenecut=0:bframes=0","-f","h264","pipe:1");
+        DisplayMode dm=primary.getDisplayMode();
+        int sw=dm.getWidth(),sh=dm.getHeight();
+        int limit=new int[]{960,1280,1920}[App.pref.getInt("quality",1)];
+        double ratio=Math.min(1,limit/(double)Math.max(sw,sh));
+        width=Math.max(32,(int)(sw*ratio)/2*2);height=Math.max(32,(int)(sh*ratio)/2*2);
+        target=new int[]{60,30,20,45}[App.pref.getInt("fps",0)];
         if(f.sound)work(()->Loopback.capture(f));
-        try(InputStream stream=new BufferedInputStream(p.getInputStream(),131072)){
-            byte[] buf=new byte[Link.MAX_FRAME];int n=0,zeros=0;boolean header=false;
-            while(!f.closed){
-                int v=stream.read();if(v<0)break;
-                if(header&&(v&31)==9&&n>6){
-                    int cut=n-3;if(cut>0&&buf[cut-1]==0)cut--;
-                    if(cut>0){accessUnit(buf,cut);System.arraycopy(buf,cut,buf,0,n-cut);n-=cut;}
-                }
-                header=v==1&&zeros>=2;zeros=v==0?zeros+1:0;
-                f.check(n<buf.length);buf[n++]=(byte)v;
-            }
+        boolean single=GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length==1;
+        if(single&&App.pref.getBoolean("dxgi",true)){
+            try{capturePipe(true,sw,sh);}catch(IOException e){if(shown||f.closed)throw e;}
         }
-        if(!f.closed)f.stop("Не удалось захватить рабочий стол Windows");
+        if(!shown&&!f.closed)capturePipe(false,sw,sh);
+        if(!f.closed)f.stop("Не удалось продолжить захват экрана. Выберите другой режим в настройках.");
+    }
+    void capturePipe(boolean gpu,int sw,int sh)throws Exception{
+        dxgi=gpu;
+        String scale="scale="+width+":"+height+":flags=fast_bilinear,format=yuv420p";
+        ArrayList<String> cmd=new ArrayList<>();
+        if(gpu)Collections.addAll(cmd,"-filter_complex_threads","2","-filter_complex",
+            "ddagrab=output_idx=0:framerate="+target+":draw_mouse=1,hwdownload,format=bgra,"+scale);
+        else Collections.addAll(cmd,"-filter_threads","2","-f","gdigrab","-framerate",""+target,"-draw_mouse","1",
+            "-offset_x","0","-offset_y","0","-video_size",sw+"x"+sh,"-i","desktop","-vf",scale);
+        Collections.addAll(cmd,"-an","-fps_mode","passthrough","-c:v","libx264","-profile:v","baseline",
+            "-preset","ultrafast","-tune","zerolatency","-crf",target>=45?"25":"23","-maxrate",width>1500?"11M":"7M","-bufsize","2M",
+            "-x264-params","aud=1:repeat-headers=1:keyint="+Math.max(10,target/2)+":scenecut=0:bframes=0",
+            "-flush_packets","1","-f","h264","pipe:1");
+        Process p=run(cmd.toArray(String[]::new));
+        if(gpu)work(()->{
+            try{Thread.sleep(4000);}catch(InterruptedException ignored){}
+            if(!shown&&f.process==p)p.destroyForcibly();
+        });
+        try(InputStream stream=p.getInputStream()){
+            byte[] buf=new byte[Link.MAX_FRAME],chunk=new byte[65536];int n=0,zeros=0;boolean header=false;
+            int len;
+            while(!f.closed&&(len=stream.read(chunk))!=-1){
+                for(int j=0;j<len;j++){
+                    int v=chunk[j]&255;
+                    if(header&&(v&31)==9&&n>6){
+                        int cut=n-3;if(cut>0&&buf[cut-1]==0)cut--;
+                        if(cut>0){accessUnit(buf,cut);System.arraycopy(buf,cut,buf,0,n-cut);n-=cut;}
+                    }
+                    header=v==1&&zeros>=2;zeros=v==0?zeros+1:0;
+                    f.check(n<buf.length);buf[n++]=(byte)v;
+                }
+            }
+        }finally{p.destroyForcibly();}
     }
     boolean needKey=true;
     void accessUnit(byte[] a,int n)throws Exception{
@@ -127,11 +194,16 @@ final class Media {
         }
         if(!shown){
             if(sps==null||pps==null)return;
-            f.link.config(width,height,sps,pps);shown=true;
+            f.link.config(width,height,sps,pps);shown=true;sample=System.nanoTime();f.publishControl();
         }
         if(f.paused){needKey=true;return;}
         if(needKey&&!key)return;
         needKey=false;
         f.link.frame(a,n,System.nanoTime()/1000,key?1:0);
+        frames++;long now=System.nanoTime();
+        if(now-sample>=1000000000L){
+            long fps=Math.round(frames*1e9/(now-sample));sample=now;frames=0;
+            f.status((dxgi?"DXGI":"GDI")+"   ·   "+width+" × "+height+"   ·   "+fps+" / "+target+" кадр/с   ·   "+(f.controlApproved?"Управление включено":"Только показ"));
+        }
     }
 }

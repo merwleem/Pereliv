@@ -4,7 +4,7 @@ import java.io.*;
 
 /** Bounded stroke or ordered pointer frame in coordinates relative to the visible video area. */
 final class Touch {
-    static final int STROKE=1, BACK=2, HOME=3, START=4, MOVE=5, UP=6, ADD=7, REMOVE=8, MAX=10, LIMIT=48;
+    static final int STROKE=1, BACK=2, HOME=3, START=4, MOVE=5, UP=6, ADD=7, REMOVE=8, CANCEL=18, MAX=10, LIMIT=48;
     final long grant;
     final int kind,duration;
     final float[] xy;
@@ -14,7 +14,7 @@ final class Touch {
     private static boolean unit(float x){return x>=0&&x<=1;}
     boolean valid(){
         if(grant==0)return false;
-        if(kind==BACK||kind==HOME)return duration==0&&xy.length==0;
+        if(kind==BACK||kind==HOME||kind==CANCEL)return duration==0&&xy.length==0;
         if(kind>=START&&kind<REMOVE+MAX){
             int count=xy.length/2;
             if(duration<1||duration>50||count<1||count>MAX||xy.length%2!=0)return false;

@@ -16,12 +16,12 @@ import javax.swing.border.*;
 import static ru.pereliv.flow.Net.*;
 
 public final class App extends JFrame {
-    static final Color BG=new Color(0xf7f5ff),INK=new Color(0x261e3c),FAINT=new Color(0x6a627e),PURPLE=new Color(0x5641bd),SOFT=new Color(0xe9e3ff),LIME=new Color(0xd1f690),WHITE=Color.WHITE,RED=new Color(0xffddd8);
+    static Color BG=new Color(0xf7f5ff),INK=new Color(0x261e3c),FAINT=new Color(0x6a627e),PURPLE=new Color(0x5641bd),SOFT=new Color(0xe9e3ff),LIME=new Color(0xd1f690),WHITE=Color.WHITE,RED=new Color(0xffddd8);
     final Screen canvas=new Screen(this);
     final JCheckBox audio=new JCheckBox("Передавать звук компьютера");
     final JLabel status=label("В одной сети Wi-Fi",14,FAINT);
     final JTextField pin=new JTextField(),ip=new JTextField();
-    final JPanel root=new JPanel(new BorderLayout()),body=new JPanel(new BorderLayout()),bar=row();
+    final JPanel root=new JPanel(new BorderLayout()),body=new MotionPane(),bar=row();
     final JLabel caption=label("",15,INK);
     final JButton remember=button("Доверять",SOFT,INK,this::remember);
     final JButton mute=button("Звук",SOFT,INK,()->toggleAudio());
@@ -41,8 +41,48 @@ public final class App extends JFrame {
         if(gap>0)p.add(Box.createVerticalStrut(gap));
         c.setAlignmentX(0);c.setMaximumSize(new Dimension(2000,c.getPreferredSize().height));p.add(c);
     }
+    static final class MotionPane extends JPanel {
+        long start;
+        int direction;
+        double p=1;
+        final javax.swing.Timer timer=new javax.swing.Timer(16,e->{
+            p=Math.min(1,(System.nanoTime()-start)/255000000.);
+            if(p>=1)((javax.swing.Timer)e.getSource()).stop();repaint();
+        });
+        MotionPane(){super(new BorderLayout());}
+        void enter(int dir){
+            timer.stop();p=1;
+            if(!pref.getBoolean("motion",true))return;
+            start=System.nanoTime();p=0;direction=dir;timer.restart();
+        }
+        protected void paintChildren(Graphics graphics){
+            if(p>=1){super.paintChildren(graphics);return;}
+            Graphics2D g=(Graphics2D)graphics.create();double k=Math.pow(1-p,3);
+            g.translate(direction*22*k,6*k);g.setComposite(AlphaComposite.SrcOver.derive((float)(1-.62*k)));
+            super.paintChildren(g);g.dispose();
+        }
+    }
+    static final class MotionButton extends JButton {
+        double zoom=1,target=1;
+        final javax.swing.Timer motion=new javax.swing.Timer(16,e->{
+            zoom+=(target-zoom)*.32;
+            if(Math.abs(target-zoom)<.001){zoom=target;((javax.swing.Timer)e.getSource()).stop();}
+            repaint();
+        });
+        MotionButton(String title){
+            super(title);setRolloverEnabled(true);
+            getModel().addChangeListener(e->{
+                target=!pref.getBoolean("motion",true)?1:getModel().isPressed()?.94:getModel().isRollover()?.978:1;
+                if(!motion.isRunning()&&target!=zoom)motion.start();
+            });
+        }
+        public void paint(Graphics graphics){
+            Graphics2D g=(Graphics2D)graphics.create();g.translate(getWidth()*(1-zoom)/2,getHeight()*(1-zoom)/2);
+            g.scale(zoom,zoom);super.paint(g);g.dispose();
+        }
+    }
     static JButton button(String name,Color bg,Color fg,Runnable r){
-        JButton b=new JButton(name);b.setBackground(bg);b.setForeground(fg);b.setFont(font(15,true));
+        JButton b=new MotionButton(name);b.setBackground(bg);b.setForeground(fg);b.setFont(font(15,true));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));b.setMargin(new Insets(10,18,10,18));
         b.setFocusPainted(false);b.addActionListener(e->r.run());return b;
     }
@@ -53,32 +93,39 @@ public final class App extends JFrame {
         }};
         p.setOpaque(false);p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));pad(p,24,26);return p;
     }
-    static final class Hero extends JPanel {
-        Hero(){setOpaque(false);setPreferredSize(new Dimension(300,144));}
-        protected void paintComponent(Graphics g){
-            var a=(Graphics2D)g.create();a.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            a.translate(getWidth()*.48,73);double k=Math.min(1,getWidth()/280d);a.scale(k,k);
-            a.setColor(new Color(0xc9bbfa));a.fillRoundRect(-100,-53,164,101,22,22);
-            a.setColor(PURPLE);a.fillRoundRect(-93,-46,150,87,16,16);
-            a.setColor(INK);a.fillRoundRect(27,-28,57,95,19,19);
-            a.setColor(LIME);a.fillRoundRect(32,-23,47,85,14,14);
-            a.setColor(INK);a.fillRoundRect(49,54,14,3,3,3);
-            double t=System.currentTimeMillis()*.0015;
-            for(int i=0;i<5;i++){
-                double u=(t*.42+i*.2)%1;
-                a.setColor(u<.77?WHITE:PURPLE);
-                a.fillOval((int)(-71+120*u),(int)(9-34*Math.sin(Math.PI*u)),8,8);
-            }
-            a.translate(-92,34);a.rotate(t*.3);a.setColor(new Color(0xffb889));
-            for(int i=0;i<6;i++){a.rotate(Math.PI/3);a.fillRoundRect(-6,-25,12,50,12,12);}
-            a.dispose();
+    void styleInputs(){
+        for(JTextField field:new JTextField[]{pin,ip}){
+            field.updateUI();field.setBackground(mix(BG,INK,7));field.setForeground(INK);
+            field.setCaretColor(INK);field.setSelectionColor(PURPLE);field.setSelectedTextColor(onPrimary);
         }
+        audio.updateUI();audio.setForeground(INK);
+    }
+    int sharePermission(Flow f){
+        JDialog dialog=new JDialog(this,"Показ экрана",true);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        JPanel box=card(surface);dialog.setContentPane(box);dialog.getContentPane().setBackground(surface);
+        int[] choice={0};
+        add(box,label("Показать основной экран?",23,INK),0);
+        add(box,deviceLabel(f.peer,f.link.peerType),15);
+        add(box,label(f.sound?"Будут видны экран и уведомления. Звук включён.":"Будут видны экран и уведомления. Без звука.",15,FAINT),12);
+        add(box,button("Только показ",PURPLE,onPrimary,()->{choice[0]=1;dialog.dispose();}),20);
+        if(f.link.controlsSupported){
+            add(box,button("Показ и управление",SOFT,INK,()->{choice[0]=2;dialog.dispose();}),8);
+            add(box,label("Управление разрешает клики и жесты до конца сеанса.",14,FAINT),10);
+            add(box,label("Выберите его только для своего устройства.",14,FAINT),4);
+        }
+        add(box,button("Отмена",RED,INK,dialog::dispose),16);
+        dialog.getRootPane().registerKeyboardAction(e->dialog.dispose(),KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE,0),JComponent.WHEN_IN_FOCUSED_WINDOW);
+        javax.swing.Timer expired=new javax.swing.Timer(300,e->{if(f.closed||job!=f)dialog.dispose();});
+        dialog.pack();dialog.setLocationRelativeTo(this);
+        expired.start();try{dialog.setVisible(true);}finally{expired.stop();}
+        return choice[0];
     }
     App(){
         super("Перелив");setIconImage(new ImageIcon("mark.png").getImage());
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter(){public void windowClosing(WindowEvent e){
-            if(job!=null)job.stop("Завершено");close(listener);dispose();System.exit(0);
+            if(job!=null)job.stop("Завершено");close(listener);if(near!=null)near.close();dispose();System.exit(0);
         }});
         root.setBackground(BG);body.setOpaque(false);setContentPane(root);root.add(body);
         var foot=new JPanel(new BorderLayout());foot.setOpaque(false);pad(foot,12,28);foot.add(status);
@@ -87,35 +134,43 @@ public final class App extends JFrame {
         ip.putClientProperty("JTextField.placeholderText","IP устройства · необязательно");ip.setMargin(new Insets(10,14,10,14));
         pin.addActionListener(e->join());ip.addActionListener(e->join());
         audio.setOpaque(false);audio.setFont(font(14,false));
-        setMinimumSize(new Dimension(825,620));setSize(960,705);setLocationRelativeTo(null);
-        home(0);setVisible(true);
+        styleInputs();setMinimumSize(new Dimension(825,630));setSize(978,728);setLocationRelativeTo(null);
+        audio.setSelected(pref.getBoolean("audio",false));
+        audio.addActionListener(e->pref.putBoolean("audio",audio.isSelected()));
+        discover();home(0);setVisible(true);
+        if(pref.getBoolean("updates",true))update(false);
+        new javax.swing.Timer(21600000,e->{if(pref.getBoolean("updates",true)&&job==null)update(false);}).start();
     }
     void home(int page){
-        tab=page;body.removeAll();pin.setText("");
+        ((MotionPane)body).enter(page>=tab?1:-1);nearList=null;tab=page;body.removeAll();pin.setText("");
         JPanel top=new JPanel(new BorderLayout());top.setOpaque(false);pad(top,14,24);
         JLabel brand=label(" Перелив",25,INK);
         brand.setIcon(new ImageIcon(new ImageIcon("mark.png").getImage().getScaledInstance(42,42,Image.SCALE_SMOOTH)));top.add(brand,BorderLayout.WEST);
-        JPanel tabs=row();String[] names={"Экран","Файлы","Устройства"};
-        for(int i=0;i<3;i++){int j=i;tabs.add(button(names[i],j==page?PURPLE:SOFT,j==page?WHITE:INK,()->home(j)));}
+        JPanel tabs=row();String[] names={"Экран","Файлы","Устройства","Настройки"};
+        for(int i=0;i<names.length;i++){
+            int j=i;JButton nav=button(j==page?names[j]:"",j==page?PURPLE:SOFT,j==page?onPrimary:INK,()->{if(tab!=j)home(j);});
+            nav.setToolTipText(names[i]);nav.getAccessibleContext().setAccessibleName(names[i]);
+            nav.setIcon(Artwork.tab(j));nav.setIconTextGap(9);nav.setMargin(new Insets(9,j==page?18:12,9,j==page?18:12));
+            tabs.add(nav);
+        }
         top.add(tabs,BorderLayout.EAST);body.add(top,BorderLayout.NORTH);
-        if(page==2){devices();refresh();return;}
+        if(page==3){settings();refresh();return;}if(page==2){devices();refresh();return;}
         boolean files=page==1;
         JPanel columns=new JPanel(new GridLayout(1,2,16,0));columns.setOpaque(false);pad(columns,4,24);
-        JPanel a=card(SOFT),b=card(WHITE);columns.add(a);columns.add(b);body.add(columns);
+        JPanel a=card(SOFT),b=card(surface);columns.add(a);columns.add(b);body.add(columns);
         add(a,label(files?"Отправить файл":"Показать экран",27,INK),0);
-        add(a,label(files?"С компьютера на телефон":"С компьютера на другое устройство",15,FAINT),6);
-        Hero hero=new Hero();add(a,hero,10);
-        javax.swing.Timer ticker=new javax.swing.Timer(32,e->hero.repaint());
-        hero.addHierarchyListener(e->{if(hero.isShowing())ticker.start();else ticker.stop();});
+        add(a,label(files?"С компьютера на телефон":"Откройте «Перелив» на втором устройстве",15,FAINT),6);
+        Artwork hero=new Artwork(files);add(a,hero,10);
         if(!files)add(a,audio,10);
-        add(a,button(files?"Выбрать файл":"Создать код",PURPLE,WHITE,()->offer(files)),16);
-        add(a,label("Адрес ПК   "+ips(),13,FAINT),16);
+        add(a,button(files?"Выбрать файл":"Создать код",PURPLE,onPrimary,()->offer(files)),16);
+        JLabel address=label("IP   "+ips(),13,FAINT);
+        address.setToolTipText(address.getText());add(a,address,12);
         add(b,label(files?"Получить файл":"Смотреть экран",27,INK),0);
-        add(b,label("Введите код со второго устройства",15,FAINT),7);
-        add(b,pin,26);add(b,ip,9);
+        add(b,label("Введите шесть цифр со второго устройства",15,FAINT),7);
+        add(b,pin,16);add(b,ip,9);
         add(b,button(files?"Получить по коду":"Подключиться",LIME,INK,this::join),16);
-        add(b,label("Телефон и ПК должны быть в одной сети.",14,FAINT),24);
-        add(b,label(files?"Сохранение в выбранную папку":"Для мыши выберите «Показ и управление»",14,FAINT),5);
+        if(!files&&near!=null)nearby(b,99);else add(b,label("Телефон и ПК должны быть в одной сети.",14,FAINT),24);
+        if(files||near==null)add(b,label(files?"Сохранение в выбранную папку":"Для мыши выберите «Показ и управление»",14,FAINT),5);
         refresh();
     }
     void refresh(){root.revalidate();root.repaint();}
@@ -131,19 +186,30 @@ public final class App extends JFrame {
     }
     void begin(Flow f){
         if(job!=null)return;
-        job=f;status.setText("Соединяемся…");body.removeAll();
+        ((MotionPane)body).enter(1);job=f;status.setText("Соединяемся…");body.removeAll();
         JPanel panel=card(SOFT);
         add(panel,label(f.files?"Передача файла":f.host?"Показ рабочего стола":"Просмотр экрана",30,INK),8);
-        if(f.host&&f.trusted==null){
-            add(panel,label(f.code.substring(0,3)+" "+f.code.substring(3),58,PURPLE),34);
+        if(f.files){Artwork flight=new Artwork(true);flight.setPreferredSize(new Dimension(300,106));add(panel,flight,6);}
+        if(f.host&&f.code.length()==32)add(panel,label("Ждём ответ от "+f.ip,19,INK),24);else if(f.host&&f.trusted==null){
+            add(panel,label(f.code.substring(0,3)+" "+f.code.substring(3),58,INK),34);
             add(panel,label("Введите этот код на втором устройстве",17,INK),8);
             add(panel,label("IP компьютера   "+ips(),15,FAINT),14);
-        }else add(panel,label(f.trusted==null?"Проверяем код…":"Устройство   "+f.trusted.name(),21,PURPLE),26);
-        add(panel,button("Отмена",WHITE,INK,this::disconnect),36);
+        }else add(panel,label(f.trusted==null?(f.code.length()==32?"Подключение по Wi-Fi…":"Проверяем код…"):"Устройство   "+f.trusted.name(),21,INK),26);
+        add(panel,button("Отмена",surface,INK,this::disconnect),36);
         JPanel wrap=new JPanel(new BorderLayout());wrap.setOpaque(false);pad(wrap,48,70);wrap.add(panel);body.add(wrap);refresh();f.start();
     }
     void later(Flow f,Runnable action){SwingUtilities.invokeLater(()->{if(job==f)action.run();});}
+    Flow recorded;
     void active(Flow f){
+        if(recorded!=f){
+            recorded=f;
+            if(pref.getBoolean("history",true)){
+                String when=java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy   HH:mm"));
+                String rows=when+"    "+(f.host?"Показ → ":"Просмотр ← ")+f.peer+"\n"+pref.get("recent","");
+                pref.put("recent",rows.lines().limit(60).collect(java.util.stream.Collectors.joining("\n")));
+            }
+            if(!f.host&&pref.getBoolean("full",false)&&!max)maximize();
+        }
         body.removeAll();bar.removeAll();caption.setText(f.host?"Рабочий стол":"Просмотр");
         bar.add(caption);
         if(f.pair!=null){remember.setVisible(true);bar.add(remember);}
@@ -152,8 +218,14 @@ public final class App extends JFrame {
         if(!f.host){body.add(canvas);control(f);canvas.requestFocusInWindow();}
         else{
             JPanel a=card(SOFT);add(a,label("Вы показываете экран",31,INK),40);
-            add(a,label(f.peer,24,PURPLE),14);
+            add(a,label(f.peer,24,INK),14);
             add(a,label("Можно свернуть это окно. Закрытие завершит показ.",16,FAINT),20);
+            if(f.controlApproved){
+                JLabel live=label("Управление мышью разрешено",18,INK);add(a,live,20);
+                JButton revoke=button("Отключить управление",RED,INK,f::revoke);
+                revoke.addActionListener(e->{live.setText("Только показ");revoke.setVisible(false);});
+                add(a,revoke,12);
+            }
             body.add(a);status.setText(f.sound?"Рабочий стол и звук":"Только рабочий стол");
         }
         mute.setText(f.sound?"Без звука":"Включить звук");refresh();
@@ -168,7 +240,7 @@ public final class App extends JFrame {
     void disconnect(){if(job!=null)job.stop("Отключено");}
     void finish(String msg){
         if(max)maximize();
-        canvas.release();canvas.frame=null;job=null;status.setText(msg);home(tab);
+        canvas.release();canvas.frame=null;recorded=null;job=null;status.setText(msg);home(tab);
     }
     void remember(){
         if(job==null||job.pair==null)return;
@@ -184,6 +256,12 @@ public final class App extends JFrame {
     }
     File destination(Flow f,String name)throws Exception{
         return dialog(f,()->{
+            String folderName=pref.get("folder","");
+            if(!folderName.isBlank()&&new File(folderName).isDirectory()&&!name.contains("\\")&&!name.contains("/")&&!name.contains(":")){
+                File file=new File(folderName,name);
+                for(int i=1;file.exists()&&i<1000;i++)file=new File(folderName,i+" - "+name);
+                if(!file.exists())return file;
+            }
             JFileChooser c=new JFileChooser();c.setSelectedFile(new File(name));
             while(c.showSaveDialog(this)==JFileChooser.APPROVE_OPTION){
                 File a=c.getSelectedFile();if(!a.exists())return a;
@@ -193,15 +271,15 @@ public final class App extends JFrame {
         });
     }
     void devices(){
-        JPanel page=card(WHITE);
-        add(page,label("Доверенные устройства",26,INK),0);
-        add(page,label("При первом подключении по коду нажмите «Доверять» на ПК и телефоне.",15,FAINT),7);
+        JPanel page=card(surface);
+        if(near!=null)nearby(page,138);add(page,label("Доверенные устройства",26,INK),15);
+        add(page,label("При первом подключении нажмите «Доверять» на ПК и телефоне.",15,FAINT),7);
         add(page,button(listening?"Прекратить ожидание":"Ждать приглашения",listening?LIME:SOFT,INK,this::standby),16);
         add(page,label("Ожидание работает, пока приложение открыто. Для показа ПК потребуется ваше согласие.",14,FAINT),8);
         for(Device d:Net.devices()){
-            add(page,label(d.name(),19,INK),20);
+            add(page,deviceLabel(d.name(),pref.get("kind."+d.name(),Near.guess(d.name()))),20);
             JPanel buttons=row();
-            buttons.add(button("Показать мой экран",PURPLE,WHITE,()->begin(new Flow(this,true,false,null,"","",d,null,null))));
+            buttons.add(button("Показать мой экран",PURPLE,onPrimary,()->begin(new Flow(this,true,false,null,"","",d,null,null))));
             buttons.add(button("Запросить экран",SOFT,INK,()->begin(new Flow(this,false,false,null,"","",d,null,null))));
             buttons.add(button("Забыть",RED,INK,()->{
                 try{Files.deleteIfExists(d.file());home(2);}catch(Exception e){status.setText("Ошибка удаления");}
@@ -210,6 +288,196 @@ public final class App extends JFrame {
         }
         JScrollPane sc=new JScrollPane(page);sc.setBorder(new EmptyBorder(10,25,10,25));sc.getVerticalScrollBar().setUnitIncrement(21);
         sc.getViewport().setBackground(BG);sc.setBackground(BG);body.add(sc);
+    }
+    static final java.util.prefs.Preferences pref=java.util.prefs.Preferences.userNodeForPackage(App.class);
+    static Color surface,onPrimary;
+    static Color mix(Color a,Color b,int amount){
+        int k=100-amount;
+        return new Color((a.getRed()*k+b.getRed()*amount)/100,(a.getGreen()*k+b.getGreen()*amount)/100,(a.getBlue()*k+b.getBlue()*amount)/100);
+    }
+    static void appearance(){
+        boolean dark=pref.getBoolean("dark",false);
+        if(dark)com.formdev.flatlaf.FlatDarkLaf.setup();else FlatLightLaf.setup();
+        Color seed=new Color(pref.getInt("accent",0x6344c5));
+        PURPLE=seed;
+        onPrimary=(seed.getRed()*299+seed.getGreen()*587+seed.getBlue()*114>147000)?new Color(0x15141a):Color.WHITE;
+        BG=mix(new Color(dark?0x101014:0xfdfbff),seed,5);
+        surface=mix(new Color(dark?0x232327:0xffffff),seed,3);
+        SOFT=mix(surface,seed,dark?26:15);LIME=mix(surface,seed,dark?32:22);
+        INK=new Color(dark?0xf7f2ff:0x211d2b);FAINT=new Color(dark?0xd4cfe0:0x565166);
+        RED=new Color(dark?0x72393f:0xffddd8);
+        for(String key:new String[]{"TextField","FormattedTextField","PasswordField","TextArea","EditorPane","TextPane","Spinner","ComboBox"}){
+            UIManager.put(key+".background",new javax.swing.plaf.ColorUIResource(mix(BG,INK,7)));
+            UIManager.put(key+".foreground",new javax.swing.plaf.ColorUIResource(INK));
+            UIManager.put(key+".caretForeground",new javax.swing.plaf.ColorUIResource(INK));
+            UIManager.put(key+".placeholderForeground",new javax.swing.plaf.ColorUIResource(FAINT));
+            UIManager.put(key+".selectionBackground",new javax.swing.plaf.ColorUIResource(PURPLE));
+            UIManager.put(key+".selectionForeground",new javax.swing.plaf.ColorUIResource(onPrimary));
+        }
+        UIManager.put("Button.arc",44);UIManager.put("Component.arc",22);UIManager.put("TextComponent.arc",22);
+        UIManager.put("Component.focusColor",PURPLE);UIManager.put("defaultFont",font(15,false));
+    }
+    void applyTheme(){
+        appearance();SwingUtilities.updateComponentTreeUI(this);styleInputs();
+        for(Component part:((JPanel)((BorderLayout)root.getLayout()).getLayoutComponent(BorderLayout.SOUTH)).getComponents())part.setForeground(FAINT);
+        root.setBackground(BG);status.setForeground(FAINT);caption.setForeground(INK);
+        for(JButton b:new JButton[]{remember,mute}){b.setBackground(SOFT);b.setForeground(INK);}
+        home(3);
+    }
+    JCheckBox check(String key,String text,boolean initial,Runnable then){
+        JCheckBox c=new JCheckBox(text,pref.getBoolean(key,initial));c.setOpaque(false);c.setForeground(INK);c.setFont(font(15,false));
+        c.addActionListener(e->{pref.putBoolean(key,c.isSelected());then.run();});return c;
+    }
+    void settings(){
+        JPanel cols=new JPanel(new GridLayout(1,2,16,0)){public Dimension getPreferredSize(){return new Dimension(Math.max(720,body.getWidth()-28),Math.max(740,super.getPreferredSize().height));}};cols.setOpaque(false);pad(cols,4,24);
+        JPanel a=card(surface),b=card(SOFT);cols.add(a);cols.add(b);
+        JScrollPane scroll=new JScrollPane(cols);scroll.setBorder(null);
+        scroll.getViewport().setBackground(BG);scroll.getVerticalScrollBar().setUnitIncrement(28);
+        body.add(scroll);
+        add(a,label("Оформление",25,INK),0);
+        add(a,check("dark","Тёмная тема",false,this::applyTheme),15);
+        add(a,check("motion","Анимации",true,()->{}),6);
+        add(a,button("Свой цвет",PURPLE,onPrimary,()->{
+            Color c=JColorChooser.showDialog(this,"Цвет приложения",PURPLE);
+            if(c!=null){pref.putInt("accent",c.getRGB());applyTheme();}
+        }),12);
+        JPanel swatches=row();
+        for(int rgb:new int[]{0x6344c5,0x166cbd,0x19735c,0xcf573d,0xae3864}){
+            JButton sw=button(" ",new Color(rgb),INK,()->{pref.putInt("accent",rgb);applyTheme();});
+            sw.setPreferredSize(new Dimension(38,38));sw.setToolTipText(String.format("#%06X",rgb));swatches.add(sw);
+        }
+        add(a,swatches,6);add(a,label("Это устройство",20,INK),14);
+        JTextField name=new JTextField(Net.name);name.setBackground(mix(BG,INK,7));name.setForeground(INK);name.setCaretColor(INK);name.setMargin(new Insets(7,12,7,12));add(a,name,9);
+        add(a,button("Сохранить имя",SOFT,INK,()->{
+            String n=name.getText().replaceAll("[|<>\\p{C}]","").strip();
+            if(n.isBlank()||n.length()>32){status.setText("Имя должно содержать от 1 до 32 символов");return;}
+            Net.name=n;pref.put("name",n);discover();status.setText("Имя сохранено");
+        }),7);
+        add(a,check("near","Показывать устройство в Wi-Fi",true,this::discover),9);
+        add(b,label("Трансляция",25,INK),0);
+        add(b,label("Разрешение рабочего стола",15,FAINT),14);
+        JComboBox<String> quality=new JComboBox<>(new String[]{"Лёгкое · 960","Обычное · 1280","Чёткое · 1920"});
+        quality.setSelectedIndex(pref.getInt("quality",1));quality.addActionListener(e->pref.putInt("quality",quality.getSelectedIndex()));add(b,quality,5);
+        add(b,label("Частота кадров при показе ПК",15,FAINT),12);
+        JComboBox<String> rate=new JComboBox<>(new String[]{"60 кадр/с · Плавно","30 кадр/с · Баланс","20 кадр/с · Экономия","45 кадр/с · Комфорт"});
+        rate.setSelectedIndex(pref.getInt("fps",0));rate.addActionListener(e->pref.putInt("fps",rate.getSelectedIndex()));add(b,rate,5);
+        add(b,check("dxgi","Ускоренный захват DXGI",true,()->{}),10);
+        add(b,label("Для слабого ПК выберите 960 пикселей.",14,FAINT),6);
+        add(b,label("Изменения применятся при новом показе.",14,FAINT),3);
+        add(b,audio,12);
+        add(b,check("mute","Начинать просмотр без звука",false,()->{}),6);
+        add(b,check("fast","Минимальная задержка видео",true,()->{}),6);
+        add(b,check("full","Открывать на весь экран",false,()->{}),6);
+        add(a,label("Файлы и история",20,INK),18);
+        boolean save=!pref.get("folder","").isEmpty();
+        add(a,button(save?"Отключить автосохранение":"Выбрать папку для файлов",SOFT,INK,()->{
+            if(save)pref.remove("folder");
+            else{
+                JFileChooser chooser=new JFileChooser();chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+                if(chooser.showOpenDialog(this)==JFileChooser.APPROVE_OPTION)pref.put("folder",chooser.getSelectedFile().getAbsolutePath());
+            }
+            home(3);
+        }),10);
+        add(a,check("history","Сохранять историю",true,()->{}),8);
+        add(a,button("История трансляций",SOFT,INK,()->{
+            JTextArea log=new JTextArea(pref.get("recent","Нет записей"),12,38);
+            log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
+            if(JOptionPane.showOptionDialog(this,new JScrollPane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
+        }),8);
+        add(b,label("Обновления · 2.4",20,INK),17);
+        add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
+        add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
+    }
+    volatile Near near;
+    JPanel nearList;
+    boolean asking,updating;
+    void discover(){
+        if(near!=null)near.close();near=null;
+        if(!pref.getBoolean("near",true))return;
+        near=new Near(Net.name,"pc",new Near.Events(){
+            public void changed(){SwingUtilities.invokeLater(()->renderNear());}
+            public void invite(Near.Peer p,String key){SwingUtilities.invokeLater(()->{
+                if(near==null||job!=null||asking)return;
+                asking=true;boolean host=key.equals("R");
+                boolean ok;
+                try{ok=invitation(p,host);}finally{asking=false;}
+                if(ok)direct(p,host,key);
+            });}
+        });
+    }
+    boolean invitation(Near.Peer peer,boolean host){
+        JDialog dialog=new JDialog(this,"Перелив",true);
+        dialog.setUndecorated(true);dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        JPanel box=card(surface);dialog.setContentPane(box);
+        dialog.setBackground(surface);
+        JLabel header=deviceLabel(peer.name,peer.kind);
+        header.setToolTipText(peer.name);header.setPreferredSize(new Dimension(354,34));
+        add(box,header,0);add(box,label(peer.ip,14,FAINT),3);
+        add(box,label(host?"Запрос экрана":"Приглашение к просмотру",23,INK),20);
+        add(box,label(host?"Разрешить подключение к вашему ПК?":"Смотреть экран этого устройства?",15,INK),9);
+        add(box,label(host?"Показ начнётся после подтверждения.":"Ваш экран останется скрытым.",14,FAINT),5);
+        boolean[] ok={false};
+        add(box,button(host?"Продолжить":"Смотреть экран",PURPLE,onPrimary,()->{ok[0]=true;dialog.dispose();}),20);
+        add(box,button("Отклонить",SOFT,INK,dialog::dispose),7);
+        dialog.getRootPane().registerKeyboardAction(e->dialog.dispose(),KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE,0),JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.pack();dialog.setLocationRelativeTo(this);
+        try{dialog.setShape(new RoundRectangle2D.Double(0,0,dialog.getWidth(),dialog.getHeight(),48,48));}catch(UnsupportedOperationException ignored){}
+        dialog.setVisible(true);return ok[0];
+    }
+    void direct(Near.Peer p,boolean host,String key){
+        if(job==null&&near!=null)begin(new Flow(this,host,false,null,host?Near.token():key,p.ip,null,null,null));
+    }
+    JLabel deviceLabel(String n,String k){
+        JLabel l=label(n,16,INK);l.setIconTextGap(10);
+        l.setIcon(new Icon(){
+            public int getIconWidth(){return 30;}public int getIconHeight(){return 30;}
+            public void paintIcon(Component c,Graphics g,int x,int y){
+                Graphics2D a=(Graphics2D)g.create();a.translate(x,y);a.setColor(INK);a.setStroke(new BasicStroke(2));a.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                if(k.equals("pc")){a.drawRoundRect(2,4,26,17,5,5);a.drawLine(15,21,15,26);a.drawLine(9,26,21,26);}
+                else{int m=k.equals("tablet")?4:8;a.drawRoundRect(m,2,30-2*m,26,6,6);a.drawLine(13,24,17,24);}a.dispose();
+            }
+        });return l;
+    }
+    void nearby(JPanel col,int height){
+        add(col,label("Устройства рядом",19,INK),12);nearList=col();
+        JScrollPane sc=new JScrollPane(nearList);sc.setBorder(null);sc.setOpaque(false);sc.getViewport().setOpaque(false);sc.setPreferredSize(new Dimension(270,height));
+        sc.getVerticalScrollBar().setUnitIncrement(32);add(col,sc,5);renderNear();
+    }
+    void renderNear(){
+        if(nearList==null||near==null)return;
+        nearList.removeAll();
+        if(near.peers.isEmpty())add(nearList,label("Ищем устройства в Wi-Fi…",14,FAINT),6);
+        for(Near.Peer p:near.peers.values()){
+            pref.put("kind."+p.name,p.kind);
+            JButton item=button(p.name,SOFT,INK,()->{
+                int action=JOptionPane.showOptionDialog(this,deviceLabel(p.name+"   ·   "+p.ip,p.kind),"Подключение",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Показать мой экран","Запросить экран","Отмена"},null);
+                if(action==0)direct(p,true,"");else if(action==1&&near!=null){near.send(p.ip,"R");status.setText("Запрос отправлен");}
+            });
+            item.setIcon(deviceLabel("",p.kind).getIcon());item.setIconTextGap(10);item.setHorizontalAlignment(SwingConstants.LEFT);item.setToolTipText(p.ip);
+            add(nearList,item,4);
+        }
+        nearList.revalidate();nearList.repaint();
+    }
+    void update(boolean manual){
+        if(updating)return;updating=true;if(manual)status.setText("Проверяем GitHub…");
+        work(()->{
+            try{
+                Release r=Release.latest(true);
+                if(r==null){if(manual)SwingUtilities.invokeLater(()->status.setText("Новых версий нет"));return;}
+                Path dir=folder.getParent().resolve("updates");Files.createDirectories(dir);
+                File file=dir.resolve(r.filename).toFile();r.download(file);
+                SwingUtilities.invokeLater(()->{
+                    status.setText("Скачано обновление "+r.version);
+                    if(job==null&&JOptionPane.showConfirmDialog(this,"Установить Перелив "+r.version+"? Приложение закроется.","Обновление",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION){
+                        try{new ProcessBuilder(file.getAbsolutePath()).start();System.exit(0);}catch(Exception e){status.setText("Не удалось запустить установщик");}
+                    }
+                });
+            }catch(Exception e){if(manual)SwingUtilities.invokeLater(()->{
+                status.setText("Обновление недоступно");
+                if(JOptionPane.showConfirmDialog(this,"Не удалось проверить релиз. Открыть GitHub в браузере?","Перелив",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION)
+                    try{Desktop.getDesktop().browse(URI.create(Release.page));}catch(Exception ignored){}
+            });}finally{SwingUtilities.invokeLater(()->updating=false);}
+        });
     }
     void standby(){
         if(listening){listening=false;close(listener);home(2);return;}
@@ -239,7 +507,7 @@ public final class App extends JFrame {
         });
     }
     public static void main(String[] args){
-        FlatLightLaf.setup();UIManager.put("Button.arc",44);UIManager.put("Component.arc",22);
+        appearance();UIManager.put("Button.arc",44);UIManager.put("Component.arc",22);
         UIManager.put("TextComponent.arc",22);UIManager.put("Component.focusWidth",1);
         UIManager.put("Component.focusColor",PURPLE);UIManager.put("defaultFont",font(15,false));
         SwingUtilities.invokeLater(App::new);

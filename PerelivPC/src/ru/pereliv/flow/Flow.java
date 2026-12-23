@@ -28,17 +28,33 @@ final class Flow {
     volatile String peer="";
     volatile boolean closed,paused,sound;
     volatile long grant;
+    volatile DesktopPointer pointer;
+    volatile boolean controlApproved;
+    void revoke(){
+        controlApproved=false;grant=0;
+        DesktopPointer old=pointer;pointer=null;
+        if(old!=null)old.reset();
+        if(!closed&&link!=null)work(()->{try{link.control(0);}catch(IOException ignored){}});
+    }
+    void publishControl()throws IOException{
+        if(!controlApproved||closed||pointer==null)return;
+        long id;do{id=rng.nextLong();}while(id==0);
+        synchronized(link){
+            if(!controlApproved||closed||pointer==null)return;
+            grant=id;link.control(id);
+        }
+    }
     volatile Process process;
     final ExecutorService input=Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().factory());
     final Media media=new Media(this);
     Flow(App a,boolean h,boolean f,File path,String pin,String addr,Device dev,byte[] challenge,InetSocketAddress from){
-        ui=a;host=h;files=f;port=f?FILE:CAST;file=path;code=h?code():pin;ip=addr;
-        trusted=dev;incoming=from;nonce=dev==null?null:challenge!=null?challenge:challenge(h);sound=a.audio.isSelected();
+        ui=a;host=h;files=f;port=f?FILE:CAST;file=path;code=h&&pin.isEmpty()?code():pin;ip=addr;
+        trusted=dev;incoming=from;nonce=dev==null?null:challenge!=null?challenge:challenge(h);sound=h?a.audio.isSelected():!App.pref.getBoolean("mute",false);
     }
     void status(String msg){ui.later(this,()->ui.status.setText(msg));}
     synchronized void stop(String message){
         if(closed)return;
-        closed=true;input.shutdownNow();close(server);close(udp);close(socket);
+        closed=true;if(host)revoke();input.shutdownNow();close(server);close(udp);close(socket);
         if(process!=null)process.destroyForcibly();
         media.closeAudio();
         ui.later(this,()->ui.finish(message));
@@ -57,8 +73,15 @@ final class Flow {
                     link.signal(Link.WAIT);
                     status("Подключено  ·  "+peer);
                     work(this::listen);
-                    if(!ui.confirm(this,"Показать рабочий стол устройству «"+peer+"»?", "Будет виден весь рабочий стол Windows."+(sound?" Звук компьютера включён.":" Без звука."))){
+                    int permission=ui.dialog(this,()->ui.sharePermission(this));
+                    if(permission<1){
                         link.signal(Link.DENY);stop("Показ отменён");return;
+                    }
+                    check(!closed);
+                    if(permission==2&&link.controlsSupported){
+                        controlApproved=true;
+                        try{pointer=new DesktopPointer(this,media.primary);}
+                        catch(Exception e){controlApproved=false;status("Нет доступа к мыши. Доступен только показ.");}
                     }
                     check(!closed);ui.later(this,()->ui.active(this));
                     media.capture();
@@ -70,7 +93,7 @@ final class Flow {
                     link.tls.setSoTimeout(25000);
                     media.receive();
                 }
-            }catch(Exception e){if(!closed)stop(link==null?"Нет подключения. Проверьте код, сеть и брандмауэр.":"Передача прервана. Проверьте соединение и формат медиа.");}
+            }catch(Exception e){if(!closed)stop(link==null?(code.length()==32?"Нет связи. Обновите оба устройства до 2.4 и повторите приглашение.":"Нет подключения. Проверьте код, сеть и брандмауэр."):"Передача прервана. Проверьте соединение и формат медиа.");}
             finally{close(server);close(udp);close(socket);if(process!=null)process.destroyForcibly();}
         });
     }
@@ -80,14 +103,19 @@ final class Flow {
             while(!closed){
                 int t=link.in.readUnsignedByte();
                 if(t==Link.PING)link.signal(Link.PING);
-                else if(t==Link.HIDE||t==Link.SHOW)paused=t==Link.HIDE;
+                else if(t==Link.HIDE||t==Link.SHOW){
+                    paused=t==Link.HIDE;DesktopPointer ptr=pointer;if(paused&&ptr!=null)ptr.reset();
+                }else if(t==Link.GESTURE&&link.controlsSupported){
+                    Touch msg=Touch.read(link.in);DesktopPointer ptr=pointer;
+                    if(ptr!=null&&grant!=0&&msg.grant==grant)ptr.apply(msg);
+                }
                 else break;
             }
         }catch(Exception ignored){}
         stop("Зритель отключился");
     }
     void hello(Link ch)throws Exception{
-        String other=ch.names(Net.name);
+        String other=ch.names("\u200b"+Net.name);if(!ch.peerType.isEmpty())App.pref.put("kind."+other,ch.peerType);
         if(files&&host)check(ch.in.readInt()==FM);
         if(files&&!host){ch.out.writeInt(FM);ch.out.flush();}
         check(!closed);peer=other;link=ch;
@@ -97,7 +125,7 @@ final class Flow {
         server=new ServerSocket();server.setReuseAddress(true);server.bind(new InetSocketAddress(port));server.setSoTimeout(1000);
         if(trusted==null){
             try{udp=new DatagramSocket(port);work(()->respond(udp));}catch(IOException ignored){}
-            status("Введите код на другом устройстве");
+            if(code.length()==32&&ui.near!=null){ui.near.send(ip,code);status("Приглашение отправлено");}else status("Введите код на другом устройстве");
         }else{
             udp=new DatagramSocket();
             work(()->{
@@ -114,7 +142,7 @@ final class Flow {
         long until=System.currentTimeMillis()+(trusted==null?300000:30000);int errors=0;
         while(!closed&&System.currentTimeMillis()<until&&errors<6){
             try{socket=server.accept();}catch(SocketTimeoutException timeout){continue;}
-            if(!local(socket.getInetAddress())){close(socket);continue;}
+            if(!local(socket.getInetAddress())||(code.length()==32&&!ip.equals(socket.getInetAddress().getHostAddress()))){close(socket);continue;}
             try{hello(new Link(socket,identity,trusted==null?code:trusted.secret(nonce)));return;}
             catch(Exception e){close(socket);errors++;}
         }

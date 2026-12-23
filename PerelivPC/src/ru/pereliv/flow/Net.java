@@ -19,7 +19,7 @@ final class Net {
     static final SecureRandom rng=new SecureRandom();
     static final int CAST=42781, FILE=42791, TRUST=42785, SEND=0x50545638, REQUEST=0x50545232;
     static final Path folder=Path.of(System.getenv("LOCALAPPDATA"),"Pereliv","devices");
-    static final String name=Optional.ofNullable(System.getenv("COMPUTERNAME")).orElse("Windows");
+    static volatile String name=java.util.prefs.Preferences.userNodeForPackage(App.class).get("name",Optional.ofNullable(System.getenv("COMPUTERNAME")).orElse("Windows"));
     static String code(){return String.format(Locale.ROOT,"%06d",rng.nextInt(1000000));}
     static Link.Identity identity() throws Exception{
         KeyPairGenerator g=KeyPairGenerator.getInstance("EC");g.initialize(256);

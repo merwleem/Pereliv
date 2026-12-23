@@ -24,7 +24,9 @@ final class Screen extends JPanel {
     }
     protected void paintComponent(Graphics g){
         super.paintComponent(g);Rectangle r=area();
-        if(frame!=null)((Graphics2D)g).setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        Flow current=app.job;
+        if(frame!=null)((Graphics2D)g).setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+            current!=null&&current.media.fast?RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR:RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         g.drawImage(frame,r.x,r.y,r.width,r.height,null);
     }
     void position(MouseEvent e){
