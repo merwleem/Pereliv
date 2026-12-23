@@ -1,0 +1,85 @@
+package ru.pereliv.flow;
+
+import android.media.*;
+import android.view.Surface;
+import android.util.Log;
+import java.nio.ByteBuffer;
+
+/** The stream outlives each individual Surface. All codec lifecycle calls run on the reader. */
+final class Player {
+    final Session session;
+    private volatile MediaCodec codec;
+    private Thread renderer;
+    private MediaFormat format;
+    private volatile int generation;
+    private volatile boolean restart;
+    private int errors;
+    Player(Session s){session=s;}
+    void prepare(int w,int h,byte[] sps,byte[] pps){
+        release();
+        format=MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC,w,h);
+        format.setByteBuffer("csd-0",ByteBuffer.wrap(sps));
+        if(pps.length>0)format.setByteBuffer("csd-1",ByteBuffer.wrap(pps));
+        format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,Math.max(1024*1024,w*h));
+        errors=0;
+    }
+    private void start(Surface display,int epoch)throws Exception{
+        generation=epoch;restart=false;
+        MediaCodec decoder=MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+        codec=decoder;
+        decoder.configure(format,display,null,0);decoder.start();
+        renderer=new Thread(()->{
+            MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
+            try{
+                while(codec==decoder&&!session.closed&&session.surfaceEpoch==epoch){
+                    int idx=decoder.dequeueOutputBuffer(info,15000);
+                    if(idx>=0){
+                        boolean render=session.surfaceEpoch==epoch&&display.isValid();
+                        decoder.releaseOutputBuffer(idx,render);
+                        if(render)session.videoStarted();
+                    }
+                }
+            }catch(Exception e){if(codec==decoder&&session.surfaceEpoch==epoch)restart=true;}
+        },"Pereliv-display");
+        renderer.start();
+    }
+    void idle(){
+        if(codec!=null&&(restart||generation!=session.surfaceEpoch||session.surface==null))release();
+    }
+    void put(byte[] data,int size,long pts,int flags){
+        idle();
+        int epoch=session.surfaceEpoch;
+        Surface display=session.surface;
+        if(format==null||display==null||!display.isValid()||session.closed)return;
+        try{
+            if(codec==null){
+                if((flags&MediaCodec.BUFFER_FLAG_KEY_FRAME)==0)return;
+                start(display,epoch);
+            }
+            int idx=codec.dequeueInputBuffer(150000);
+            if(idx<0)throw new IllegalStateException("Decoder timeout");
+            ByteBuffer input=codec.getInputBuffer(idx);
+            if(input==null||input.capacity()<size)throw new IllegalStateException("Frame too large");
+            input.clear();input.put(data,0,size);
+            codec.queueInputBuffer(idx,0,size,pts,flags&MediaCodec.BUFFER_FLAG_KEY_FRAME);
+            errors=0;
+        }catch(Exception e){
+            release();
+            if(epoch!=session.surfaceEpoch||!display.isValid()||session.closed)return;
+            Log.w("Pereliv","Decoder",e);
+            if(++errors>=4)session.fail("Не удалось восстановить изображение. Попробуйте качество «Лёгкое».");
+            else session.signalDisplay();
+        }
+    }
+    void release(){
+        MediaCodec old=codec;codec=null;
+        if(renderer!=null){
+            try{renderer.join(450);}catch(InterruptedException ignored){}
+            renderer=null;
+        }
+        if(old!=null){
+            try{old.stop();}catch(Exception ignored){}
+            try{old.release();}catch(Exception ignored){}
+        }
+    }
+}

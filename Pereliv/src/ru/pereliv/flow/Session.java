@@ -1,0 +1,494 @@
+package ru.pereliv.flow;
+
+import android.content.Context;
+import android.os.*;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.Surface;
+import java.io.*;
+import java.net.*;
+import java.util.*;
+
+final class Session {
+    enum Phase { START, OFFER, ASK, PERMIT, LIVE, SEARCH, CHECK, PENDING, WATCH, DONE }
+    interface Ui {
+        void redraw();
+        void resized();
+        void serviceChanged();
+        void inputChanged();
+        void audioChanged();
+    }
+    static volatile Session active;
+    static final Handler main=new Handler(Looper.getMainLooper());
+    static Ui ui;
+    static final String DISCONNECTED="Связь прервалась. Проверьте Wi-Fi на обоих устройствах и подключитесь заново.";
+    static final String ENDED="Трансляция завершена.";
+    static final long VALID=300000;
+    final Context app;
+    final String name,pin,manual;
+    final boolean host;
+    final long id=Lan.rng.nextLong();
+    volatile Phase phase;
+    volatile String peer="",address="",result="";
+    volatile boolean closed,joined,monitor;
+    MonitorActivity window;
+    volatile String trusted="",pairKey="";
+    byte[] nonce;
+    boolean reverse,launching;
+    int replyPort;
+    final java.util.concurrent.CountDownLatch foreground=new java.util.concurrent.CountDownLatch(1);
+    void invite(String key){
+        reverse=!host;trusted=key;peer=Trusted.name(app,key);nonce=Trusted.challenge(reverse);start();
+    }
+    private String password()throws Exception{
+        return trusted.isEmpty()?pin:Trusted.password(trusted,nonce);
+    }
+    private void pairing(Link ch)throws Exception{
+        if(!ch.remembers||!trusted.isEmpty())return;
+        byte[] mine=new byte[16],theirs=new byte[16];Lan.rng.nextBytes(mine);
+        ch.out.write(mine);ch.out.flush();ch.in.readFully(theirs);
+        pairKey=Trusted.encode(java.nio.ByteBuffer.allocate(32).put(host?mine:theirs).put(host?theirs:mine).array());
+    }
+    volatile int quality,width,height;
+    volatile int rateIndex,encoderFps;
+    final FrameRate counter=new FrameRate();
+    volatile long expiry,liveAt;
+    volatile Link link;
+    volatile ServerSocket listener;
+    volatile DatagramSocket discovery;
+    volatile Socket socket;
+    volatile Surface surface;
+    volatile int surfaceEpoch;
+    volatile boolean hidden,requestFrame;
+    void attach(Surface value){
+        if(closed||surface==value)return;
+        surface=value;surfaceEpoch++;signalDisplay();
+    }
+    void detach(Surface value){
+        if(surface==value){surface=null;surfaceEpoch++;signalDisplay();}
+    }
+    void signalDisplay(){
+        Link ch=link;
+        if(ch==null||!ch.resumeVideo||closed||host)return;
+        Lan.work("display-state",()->{
+            synchronized(ch){
+                if(closed)return;
+                try{ch.signal(surface==null?Link.HIDE:Link.SHOW);}catch(IOException ignored){}
+            }
+        });
+    }
+    volatile ScreenService service;
+    volatile boolean allowInput,everAllowed;
+    volatile boolean sendAudio,remoteAudio,muted;
+    boolean receiverOnly;
+    final Sound sound=new Sound(this);
+    volatile long inputGrant;
+    volatile long finishedAt;
+    boolean recorded;
+    private volatile long lastReply;
+    private final java.util.concurrent.ArrayBlockingQueue<Touch> touches=new java.util.concurrent.ArrayBlockingQueue<>(48);
+    private boolean writer;
+    private final java.util.concurrent.atomic.AtomicInteger posted=new java.util.concurrent.atomic.AtomicInteger();
+    private volatile boolean firstFrame;
+    
+    private volatile boolean authenticated;
+    private final Runnable expiryCheck=()->{
+        if(phase==Phase.OFFER&&!closed)end("Срок действия кода истёк. Создайте новый код на телефоне.");
+    };
+
+    static String device(Context ctx){
+        String saved=History.prefs(ctx).getString("alias","").trim();
+        if(!saved.isEmpty())return saved;
+        return systemName(ctx);
+    }
+    static String systemName(Context ctx){
+        String value=null;
+        try{value=Settings.Global.getString(ctx.getContentResolver(),"device_name");}catch(Exception ignored){}
+        if(value==null||value.trim().isEmpty())value=Build.MODEL;
+        value=value.replaceAll("[\\p{C}\\p{Zl}\\p{Zp}]","").trim();
+        if(value.isEmpty())return "Android";
+        return value.substring(0,Math.min(value.length(),32));
+    }
+    Session(Context ctx,boolean host,String code,String ip,int mode) {
+        this.app=ctx.getApplicationContext();
+        this.host=host;
+        muted=History.prefs(app).getBoolean("mute",false);
+        sendAudio=host&&Build.VERSION.SDK_INT>=29&&History.prefs(app).getBoolean("audio",false);
+        receiverOnly=History.prefs(app).getBoolean("receiverOnly",true);
+        this.quality=mode;rateIndex=FrameRate.index(History.prefs(app).getInt("rate",0));
+        this.pin=host?Lan.code():code;
+        this.name=device(ctx);
+        this.manual=ip;
+        phase=host?Phase.START:Phase.SEARCH;
+    }
+    void start(){
+        active=this;
+        draw();
+        if(host)Lan.work("host",this::listen);
+        else Lan.work("join",this::connect);
+    }
+    void draw(){
+        if(active!=this)return;
+        if(monitor){if(window!=null)window.fit();return;}
+        if(ui!=null)ui.redraw();
+    }
+    void change(Phase next){
+        if(closed||active!=this)return;
+        phase=next;draw();
+    }
+    void post(Runnable action){main.post(()->{if(!closed&&active==this)action.run();});}
+    void fail(String message){post(()->end(message));}
+    void end(String message){end(message,0);}
+    void end(String message,int lastSignal){
+        if(closed)return;
+        if(host&&TouchService.instance!=null)TouchService.instance.release(this);
+        foreground.countDown();Standby.clear(this);
+        if(!host)ViewerService.stop(this);
+        closed=true;allowInput=false;inputGrant=0;sendAudio=false;sound.restoreLocal();sound.close();
+        finishedAt=SystemClock.elapsedRealtime();
+        History.finish(this,finishedAt-liveAt);
+        main.removeCallbacks(expiryCheck);
+        result=message;
+        phase=Phase.DONE;
+        ScreenService capture=service;
+        if(capture!=null)capture.halt(this);
+        Link ch=link;
+        Lan.work("close",()->{
+            Lan.close(listener);Lan.close(discovery);
+            if(lastSignal!=0 && ch!=null){
+                Lan.work("signal",()->{try{ch.signal(lastSignal);}catch(Exception ignored){}});
+                SystemClock.sleep(120);
+            }
+            Lan.close(socket);Lan.close(ch);
+        });
+        if(monitor){
+            if(active==this)active=null;
+            if(window!=null)window.finish();
+            if(ui!=null)ui.redraw();
+            return;
+        }
+        if((!host||reverse)&&!trusted.isEmpty()&&!Standby.visible()&&active==this){
+            active=null;if(ui!=null)ui.redraw();
+        }
+        if(!message.isEmpty())draw();
+    }
+    void dismiss(){
+        if(!closed)end("",phase==Phase.ASK||phase==Phase.PERMIT?Link.DENY:Link.END);
+        if(active==this)active=null;
+    }
+    void soundChanged(){if(!monitor&&ui!=null&&!closed&&active==this)ui.audioChanged();}
+    void stopSound(){
+        if(!host||closed||!sendAudio)return;
+        sendAudio=false;sound.restoreLocal();
+        if(service!=null)service.refreshNotice(this);
+        if(link!=null&&canControl())Lan.work("silence",()->{
+            try{link.audio(null,0);}catch(IOException ignored){}
+        });
+        draw();
+    }
+    void videoStarted(){
+        counter.frame(SystemClock.elapsedRealtime());
+        if(firstFrame)return;
+        firstFrame=true;
+        if(host&&sendAudio&&canControl()&&service!=null&&Build.VERSION.SDK_INT>=29)service.beginSound(this);
+        post(()->History.start(this));
+    }
+    boolean canControl(){return link!=null && link.controlsSupported;}
+    boolean inputAllowed(long grant){
+        return active==this && host && !closed && phase==Phase.LIVE && authenticated && allowInput
+                && grant!=0 && grant==inputGrant && TouchService.available();
+    }
+    void revoke(){
+        if(!host||!allowInput||closed)return;
+        if(TouchService.instance!=null)TouchService.instance.release(this);
+        allowInput=false;inputGrant=0;
+        if(service!=null)service.refreshNotice(this);
+        if(phase==Phase.LIVE){
+            Lan.work("revoke",()->{try{link.control(0);}catch(IOException ignored){}});
+            draw();
+        }
+    }
+    void giveInput(){
+        if(!allowInput || !canControl() || closed || phase!=Phase.LIVE || !TouchService.available())return;
+        long grant=Lan.rng.nextLong();
+        if(grant==0)return;
+        inputGrant=grant;
+        if(!inputAllowed(grant)){inputGrant=0;return;}
+        everAllowed=true;
+        try{
+            synchronized(link){if(inputAllowed(grant))link.control(grant);}
+        }catch(IOException e){fail(DISCONNECTED);}
+    }
+    synchronized void sendTouch(Touch action){
+        if(closed||host||phase!=Phase.WATCH||action.grant!=inputGrant||!action.valid())return;
+        // Preserve the boundaries between consecutive swipes, even on a slow link.
+        if(action.kind==Touch.MOVE&&touches.size()>=3){
+            Touch previous=null;
+            for(Touch t:touches)previous=t;
+            if(previous!=null&&previous.kind==Touch.MOVE)touches.remove(previous);
+        }
+        if(!touches.offer(action)){
+            for(Touch t:touches)if(t.kind==Touch.MOVE&&touches.remove(t))break;
+            if(!touches.offer(action)){
+                if(action.kind!=Touch.MOVE)fail(DISCONNECTED);
+                return;
+            }
+        }
+        if(writer)return;
+        writer=true;
+        Lan.work("input",()->{
+            try{
+                while(!closed){
+                    Touch next=touches.poll(400,java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if(next!=null&&next.grant==inputGrant&&!closed)link.touch(next);
+                }
+            }catch(InterruptedException|IOException e){if(!closed)fail(DISCONNECTED);}
+        });
+    }
+    private void remoteTouch(Touch action){
+        long now=SystemClock.elapsedRealtime();
+        if(!inputAllowed(action.grant))return;
+        if(posted.incrementAndGet()>40){posted.decrementAndGet();fail(DISCONNECTED);return;}
+        main.post(()->{
+            posted.decrementAndGet();
+            TouchService input=TouchService.instance;
+            if(input!=null&&inputAllowed(action.grant)&&(action.kind!=Touch.MOVE||SystemClock.elapsedRealtime()-now<500))input.apply(this,action);
+        });
+    }
+    void permit(){
+        if(phase==Phase.ASK)change(Phase.PERMIT);
+    }
+    void live(){
+        if(closed||phase!=Phase.PERMIT)return;
+        liveAt=SystemClock.elapsedRealtime();
+        change(Phase.LIVE);
+    }
+    void resized(int w,int h){
+        width=w;height=h;
+        post(()->{
+            if(!host&&phase==Phase.PENDING){
+                liveAt=SystemClock.elapsedRealtime();
+                change(Phase.WATCH);
+            } else if(monitor){if(window!=null)window.fit();}else if(ui!=null)ui.resized();
+        });
+    }
+
+    private void listen(){
+        try{
+            Link.Identity identity=Lan.identity();
+            if(closed)return;
+            ServerSocket server=new ServerSocket();
+            listener=server;
+            server.setReuseAddress(true);
+            server.bind(new InetSocketAddress(Lan.PORT),4);
+            if(closed){server.close();return;}
+            if(trusted.isEmpty())try{
+                DatagramSocket udp=new DatagramSocket(null);
+                discovery=udp;
+                udp.setReuseAddress(true);
+                udp.bind(new InetSocketAddress(Lan.PORT));
+                Lan.work("discover",()->Lan.respond(app,udp));
+            }catch(SocketException ignored){Lan.close(discovery);}
+            address=Lan.ips();
+            expiry=SystemClock.elapsedRealtime()+VALID;
+            post(()->{change(Phase.OFFER);main.postDelayed(expiryCheck,VALID);});
+            if(reverse)Lan.work("ready",()->Trusted.ready(this));
+            else if(!trusted.isEmpty())Lan.work("invite",()->Trusted.invite(this));
+            int failures=0;
+            while(!closed&&SystemClock.elapsedRealtime()<expiry){
+                Socket attempt=server.accept();
+                socket=attempt;
+                if(closed||!Lan.local(attempt.getInetAddress())){Lan.close(attempt);continue;}
+                try{
+                    Link ch=new Link(attempt,identity,password());
+                    String other=ch.names(name);
+                    pairing(ch);
+                    if(!trusted.isEmpty()){
+                        joined=true;post(this::draw);
+                        ch.tls.setSoTimeout(95000);
+                        if(ch.in.readUnsignedByte()!=Link.WAIT)throw new IOException();
+                    }
+                    if(closed||SystemClock.elapsedRealtime()>=expiry){
+                        Lan.close(ch);fail("Срок действия кода истёк.");return;
+                    }
+                    link=ch;peer=other;
+                    if(!ch.controlsSupported)sendAudio=false;
+                    ch.signal(Link.WAIT);
+                    authenticated=true;
+                }catch(Exception ex){
+                    Lan.close(attempt);
+                    if(closed)return;
+                    if(joined){fail("Планшет не открыл просмотр. Попробуйте ещё раз.");return;}
+                    Log.i("Pereliv","Pairing failed: "+ex.getClass().getSimpleName());
+                    if(++failures>=8){fail("Слишком много попыток. Создайте новый код.");return;}
+                    SystemClock.sleep(300);
+                    continue;
+                }
+                Lan.close(server);Lan.close(discovery);
+                post(()->{
+                    main.removeCallbacks(expiryCheck);
+                    if(reverse)Standby.announce(this);
+                    change(Phase.ASK);
+                    main.postDelayed(()->{
+                        if(!closed&&(phase==Phase.ASK||phase==Phase.PERMIT))
+                            end("Время ожидания подтверждения истекло.",Link.DENY);
+                    },120000);
+                });
+                observeViewer();
+                return;
+            }
+            fail("Срок действия кода истёк.");
+        }catch(Exception ex){
+            if(!closed){
+                Log.w("Pereliv","Host",ex);
+                fail(authenticated?DISCONNECTED:"Не удалось открыть подключение. Проверьте Wi-Fi или точку доступа и попробуйте ещё раз.");
+            }
+        }finally{Lan.close(listener);Lan.close(discovery);if(closed)Lan.close(socket);}
+    }
+
+    private void observeViewer() throws IOException {
+        link.tls.setSoTimeout(18000);
+        while(!closed){
+            int event=link.in.readUnsignedByte();
+            if(event==Link.END||event==Link.CANCEL){
+                fail(phase==Phase.LIVE?"Зритель отключился. Показ экрана остановлен.":"Запрос отменён на другом устройстве.");return;
+            }
+            if(link.resumeVideo&&(event==Link.HIDE||event==Link.SHOW)){
+                hidden=event==Link.HIDE;
+                if(!hidden)requestFrame=true;
+                continue;
+            }
+            if(event==Link.GESTURE&&canControl()){
+                remoteTouch(Touch.read(link.in));continue;
+            }
+            if(event!=Link.PING)throw new IOException("Unknown command");
+            link.signal(Link.PING);
+        }
+    }
+
+    private void connect(){
+        boolean badCode=false;
+        try{
+            List<InetAddress> addresses;
+            if(reverse){
+                try{addresses=Collections.singletonList(Trusted.request(this));}
+                catch(Exception e){fail("Нет ответа. Обновите оба устройства до 2.0 и включите ожидание на другом устройстве.");return;}
+            }else if(manual.isEmpty()){
+                discovery=new DatagramSocket();
+                try{addresses=Lan.search(discovery);}finally{Lan.close(discovery);}
+            }else addresses=Collections.singletonList(Lan.parse(manual));
+            if(addresses.isEmpty()){
+                fail("Устройство не найдено. Откройте на нём «Показать экран» и проверьте, что оба устройства в одной сети. Можно указать IP вручную.");
+                return;
+            }
+            for(InetAddress addr:addresses){
+                if(closed)return;
+                Socket attempt=new Socket();
+                socket=attempt;
+                try{
+                    attempt.connect(new InetSocketAddress(addr,Lan.PORT),3500);
+                    if(closed){Lan.close(attempt);return;}
+                    post(()->change(Phase.CHECK));
+                    Link ch=new Link(attempt,null,password());
+                    String other=ch.names(name);
+                    pairing(ch);
+                    if(!trusted.isEmpty()){
+                        joined=true;
+                        post(()->{
+                            Standby.announce(this);
+                            if(!monitor&&Standby.visible())foreground.countDown();
+                        });
+                        if(!foreground.await(90,java.util.concurrent.TimeUnit.SECONDS)||closed||Trusted.name(app,trusted).isEmpty())throw new IOException();
+                        post(()->Standby.clear(this));
+                        ch.signal(Link.WAIT);
+                    }
+                    if(ch.in.readUnsignedByte()!=Link.WAIT)throw new IOException("No request");
+                    peer=other;
+                    link=ch;
+                    authenticated=true;
+                    break;
+                }catch(Exception ex){
+                    Lan.close(attempt);
+                    if(ex instanceof org.bouncycastle.crypto.CryptoException)badCode=true;
+                    if(!closed)Log.i("Pereliv","Could not pair: "+ex.getClass().getSimpleName());
+                }
+            }
+            if(!authenticated){
+                if(reverse){fail("Не удалось подключиться к выбранному устройству.");return;}
+                fail(badCode?"Код не подошёл или устарел. Проверьте шесть цифр на другом экране.":"Не удалось подключиться. Проверьте сеть и IP-адрес. Убедитесь, что на другом устройстве открыт код.");
+                return;
+            }
+            if(closed)return;
+            lastReply=SystemClock.elapsedRealtime();
+            post(()->{change(Phase.PENDING);ViewerService.keep(this);});
+            Lan.work("heartbeat",this::heartbeat);
+            receive();
+        }catch(Exception ex){
+            if(!closed){
+                Log.w("Pereliv","Receive",ex);
+                fail(authenticated?DISCONNECTED:"Проверьте Wi-Fi. Если поиск не работает, укажите IP-адрес вручную.");
+            }
+        }finally{
+            Lan.close(discovery);
+            if(closed)Lan.close(socket);
+        }
+    }
+    private void heartbeat(){
+        try{
+            while(!closed){
+                if(SystemClock.elapsedRealtime()-lastReply>20000){fail(DISCONNECTED);return;}
+                link.signal(Link.PING);
+                SystemClock.sleep(1800);
+            }
+        }catch(IOException ex){if(!closed)fail(DISCONNECTED);}
+    }
+    private static byte[] parameter(DataInputStream d) throws IOException {
+        int n=d.readInt();
+        if(n<0||n>65536)throw new IOException("Invalid video configuration");
+        byte[] b=new byte[n];d.readFully(b);return b;
+    }
+    private void receive() throws Exception {
+        Player player=new Player(this);
+        DataInputStream d=link.in;
+        link.tls.setSoTimeout(21000);
+        byte[] buffer=new byte[128*1024];
+        try{
+            while(!closed){
+                int type=d.readUnsignedByte();
+                player.idle();
+                lastReply=SystemClock.elapsedRealtime();
+                if(type==Link.PING)continue;
+                if(type==Link.AUDIO&&canControl()){
+                    sound.packet(d);continue;
+                }
+                if(type==Link.CONTROL&&canControl()){
+                    long grant=d.readLong();
+                    if(!monitor&&(phase==Phase.WATCH||phase==Phase.PENDING)){
+                        inputGrant=grant;
+                        if(grant!=0)everAllowed=true;
+                        post(()->{if(ui!=null)ui.inputChanged();});
+                    }
+                    continue;
+                }
+                if(type==Link.DENY){fail("На другом устройстве отклонили запрос на показ экрана.");return;}
+                if(type==Link.END){fail(ENDED);return;}
+                if(type==Link.CONFIG){
+                    inputGrant=0;
+                    int w=d.readInt(),h=d.readInt();
+                    if(w<32||h<32||w>2048||h>2048||w*h>2304000)throw new IOException("Bad size");
+                    byte[] csd0=parameter(d),csd1=parameter(d);
+                    resized(w,h);
+                    player.prepare(w,h,csd0,csd1);
+                    continue;
+                }
+                if(type!=Link.FRAME)throw new IOException("Unknown packet");
+                int size=d.readInt();
+                long time=d.readLong();int flags=d.readInt();
+                if(size<=0||size>Link.MAX_FRAME)throw new IOException("Malformed video");
+                if(buffer.length<size)buffer=new byte[size];
+                d.readFully(buffer,0,size);
+                player.put(buffer,size,time,flags);
+            }
+        }finally{sound.close();player.release();}
+    }
+}
