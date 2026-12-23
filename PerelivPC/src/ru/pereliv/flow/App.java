@@ -45,15 +45,15 @@ public final class App extends JFrame {
         long start;
         int direction;
         double p=1;
-        final javax.swing.Timer timer=new javax.swing.Timer(16,e->{
+        final Pulse timer=new Pulse(()->{
             p=Math.min(1,(System.nanoTime()-start)/255000000.);
-            if(p>=1)((javax.swing.Timer)e.getSource()).stop();repaint();
+            repaint();return p<1;
         });
         MotionPane(){super(new BorderLayout());}
         void enter(int dir){
             timer.stop();p=1;
             if(!pref.getBoolean("motion",true))return;
-            start=System.nanoTime();p=0;direction=dir;timer.restart();
+            start=System.nanoTime();p=0;direction=dir;timer.start();
         }
         protected void paintChildren(Graphics graphics){
             if(p>=1){super.paintChildren(graphics);return;}
@@ -64,10 +64,10 @@ public final class App extends JFrame {
     }
     static final class MotionButton extends JButton {
         double zoom=1,target=1;
-        final javax.swing.Timer motion=new javax.swing.Timer(16,e->{
+        final Pulse motion=new Pulse(()->{
             zoom+=(target-zoom)*.32;
-            if(Math.abs(target-zoom)<.001){zoom=target;((javax.swing.Timer)e.getSource()).stop();}
-            repaint();
+            if(Math.abs(target-zoom)<.001)zoom=target;
+            repaint();return zoom!=target;
         });
         MotionButton(String title){
             super(title);setRolloverEnabled(true);
@@ -384,7 +384,7 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new JScrollPane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.4",20,INK),17);
+        add(b,label("Обновления · 2.5",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
     }

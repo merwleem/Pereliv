@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import static ru.pereliv.flow.App.*;
 
 public final class Setup {
-    final JFrame window=new JFrame("Перелив  ·  2.4");
+    final JFrame window=new JFrame("Перелив  ·  2.5");
     final JPanel root=new JPanel(new BorderLayout(0,12));
     final Path dest;
     final boolean uninstall;
@@ -27,7 +27,7 @@ public final class Setup {
         root.removeAll();busy=step==1;
         MotionPane pane=new MotionPane();pane.setOpaque(false);root.add(pane);
         JPanel box=card(surface);pane.add(box);
-        JLabel brand=label("  Перелив    /    2.4",16,INK);
+        JLabel brand=label("  Перелив    /    2.5",16,INK);
         brand.setIcon(new ImageIcon(window.getIconImage().getScaledInstance(36,36,Image.SCALE_SMOOTH)));App.add(box,brand,0);
         JPanel art=card(SOFT);pad(art,0,0);
         Artwork picture=new Artwork(step==1);

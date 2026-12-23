@@ -8,15 +8,18 @@ import static ru.pereliv.flow.App.*;
 /** Vector artwork in the same 326 x 188 coordinate system as Android. */
 final class Artwork extends JPanel {
     final boolean animate=pref.getBoolean("motion",true);
-    final Timer clock=new Timer(16,e->repaint());
+    final Pulse clock=new Pulse(()->{repaint();return true;});
     static final Color plum=new Color(0x282044);
     final long start=System.nanoTime();
     final int phase=java.util.concurrent.ThreadLocalRandom.current().nextInt(6);
     static final int[][] pairs={{0,1},{0,2},{1,2},{1,0},{2,0},{2,1}};
     final boolean files;
     Artwork(){this(false);}
-    Artwork(boolean transfer){files=transfer;setOpaque(false);setPreferredSize(new Dimension(320,184));clock.setCoalesce(true);}
-    public void addNotify(){super.addNotify();if(animate)clock.start();}
+    Artwork(boolean transfer){files=transfer;setOpaque(false);
+        addHierarchyListener(e->{
+            if(animate&&isShowing())clock.start();else clock.stop();
+        });setPreferredSize(new Dimension(320,184));}
+    public void addNotify(){super.addNotify();}
     public void removeNotify(){clock.stop();super.removeNotify();}
     static void rect(Graphics2D g,Color c,double x,double y,double w,double h,double r){
         g.setColor(c);g.fill(new RoundRectangle2D.Double(x,y,w,h,2*r,2*r));
@@ -32,11 +35,11 @@ final class Artwork extends JPanel {
     static void star(Graphics2D g,double x,double y,double r,Color color){
         Path2D p=new Path2D.Double();p.moveTo(x,y-r);p.quadTo(x,y,x+r,y);p.quadTo(x,y,x,y+r);p.quadTo(x,y,x-r,y);p.quadTo(x,y,x,y-r);g.setColor(color);g.fill(p);
     }
-    static void scene(Graphics2D base,double x,double y,double w,double h,double t,boolean phone){
+    static void scene(Graphics2D base,double x,double y,double w,double h,double t,double phone){
         Graphics2D g=(Graphics2D)base.create();g.translate(x,y);
-        g.clip(new RoundRectangle2D.Double(0,0,w,h,20,20));
+        g.clip(new RoundRectangle2D.Double(0,0,w,h,2*(11+2*phone),2*(11+2*phone)));
         g.setPaint(new GradientPaint(0,0,new Color(0xffa496),0,(float)h,mix(PURPLE,Color.WHITE,50)));g.fillRect(0,0,180,140);
-        double r=(phone?19:23)+Math.sin(t),sx=w*(.65+.045*Math.sin(t)),sy=h*(.34-.045*Math.sin(t));
+        double r=(23-4*phone)+Math.sin(t),sx=w*(.65+.045*Math.sin(t)),sy=h*(.34-.045*Math.sin(t));
         g.setColor(new Color(0xffec9e));g.fill(new Ellipse2D.Double(sx-r,sy-r,r*2,r*2));
         for(int j=0;j<3;j++){
             double a=Math.sin(t+j),b=h*(.45+j*.16);
@@ -47,22 +50,28 @@ final class Artwork extends JPanel {
         }
         g.dispose();
     }
-    static void device(Graphics2D g,int side,int kind,double k,double t){
-        boolean phone=kind==0,pc=kind==2;
-        double w=phone?62:pc?132:119,h=phone?119:pc?77:89;
+    static double ease(double x){
+        x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);
+    }
+    static void device(Graphics2D g,int side,int from,int to,double u,double t){
+        double v=ease(u),phone=(from==0?1-v:0)+(to==0?v:0);
+        double pc=(from==2?1-v:0)+(to==2?v:0);
+        double stand=ease((pc-.21)/.79),foot=ease((pc-.55)/.45);
+        double bar=1-ease(pc*2),camera=ease(phone);
+        double w=119-57*phone+13*pc,h=89+30*phone-12*pc;
         Graphics2D a=(Graphics2D)g.create();
-        a.translate(side==0?-68:68,(side==0?-4:4)*Math.sin(t)+(pc?-7:4)+20*(1-k));
-        a.rotate(Math.toRadians((side==0?-1:1)*((phone?11:pc?2:6)+Math.cos(t)*2+(1-k)*16)));
-        a.scale(k,.55+.45*k);
-        if(pc){
-            rect(a,plum,-8,h/2,16,21,3);rect(a,plum,-28,h/2+17,56,6,3);
+        a.translate(side==0?-68:68,(side==0?-4:4)*Math.sin(t)+4-11*pc);
+        a.rotate(Math.toRadians((side==0?-1:1)*(6+5*phone-4*pc+Math.cos(t)*2)));
+        if(stand>0){
+            rect(a,plum,-8,h/2,16,21*stand,3);
+            if(foot>0)rect(a,plum,-28*foot,h/2+17*stand,56*foot,6*stand,3);
         }
-        double r=phone?17:pc?10:14;
+        double r=14+3*phone-4*pc;
         rect(a,mix(plum,PURPLE,40),-w/2-4,-h/2-1,w+10,h+10,r);
         rect(a,plum,-w/2-5,-h/2-5,w+10,h+10,r);
         scene(a,-w/2,-h/2,w,h,t,phone);
-        if(phone)rect(a,plum,-10,-56,20,4,2);
-        if(!pc)rect(a,Color.WHITE,-10,h/2-6,20,2,1);
+        if(camera>0)rect(a,plum,-10*camera,-h/2+3,20*camera,4*camera,2);
+        if(bar>0)rect(a,Color.WHITE,-10*bar,h/2-6,20*bar,2,1);
         a.dispose();
     }
     static void transfer(Graphics2D g,double t){
@@ -95,12 +104,9 @@ final class Artwork extends JPanel {
         bloom(g,mix(SOFT,PURPLE,26),0,0,81,10,t*2);
         double cycle=animate?(System.nanoTime()-start)/3.2e9:0;
         int n=(int)cycle;
-        double u=Math.max(0,(cycle-n-.73)/.27);u=u*u*(3-2*u);
+        double u=(cycle-n-.64)/.36;
         int[] from=pairs[(phase+n)%6],to=pairs[(phase+n+1)%6];
-        for(int i=1;i>=0;i--){
-            double k=from[i]==to[i]?1:Math.abs(Math.cos(Math.PI*u));
-            if(k>.01)device(g,i,u<.5?from[i]:to[i],k,t);
-        }
+        for(int i=1;i>=0;i--)device(g,i,from[i],to[i],u,t);
         for(int i=0;i<5;i++){
             double progress=(t/Math.PI+i*.2)%1,r=3*Math.sin(progress*Math.PI);
             g.setColor(Color.WHITE);g.fill(new Ellipse2D.Double(-61+145*progress-r,10-22*Math.sin(progress*Math.PI)-r,r*2,r*2));
@@ -132,5 +138,45 @@ final class Artwork extends JPanel {
                 g.dispose();
             }
         };
+    }
+}
+
+// One monotonic clock for all Swing animations. Only the EDT owns active callbacks.
+final class Pulse {
+    interface Resolution extends com.sun.jna.win32.StdCallLibrary {
+        int timeBeginPeriod(int ms);
+        int timeEndPeriod(int ms);
+    }
+    static final java.util.Set<Pulse> active=new java.util.LinkedHashSet<>();
+    static final java.util.concurrent.ScheduledExecutorService executor=
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r->{
+            Thread t=new Thread(r,"Pereliv frames");t.setDaemon(true);return t;
+        });
+    static final java.util.concurrent.atomic.AtomicBoolean queued=new java.util.concurrent.atomic.AtomicBoolean();
+    static java.util.concurrent.ScheduledFuture<?> task;
+    static Resolution resolution;
+    final java.util.function.BooleanSupplier tick;
+    Pulse(java.util.function.BooleanSupplier tick){this.tick=tick;}
+    boolean isRunning(){return active.contains(this);}
+    void start(){
+        if(!active.add(this)||active.size()!=1)return;
+        if(com.sun.jna.Platform.isWindows())try{
+            Resolution r=com.sun.jna.Native.load("winmm",Resolution.class);
+            if(r.timeBeginPeriod(1)==0)resolution=r;
+        }catch(LinkageError|RuntimeException ignored){}
+        task=executor.scheduleAtFixedRate(()->{
+            if(!queued.compareAndSet(false,true))return;
+            SwingUtilities.invokeLater(()->{
+                try{
+                    for(Pulse p:active.toArray(new Pulse[0]))
+                        if(p.isRunning()&&!p.tick.getAsBoolean())p.stop();
+                }finally{queued.set(false);}
+            });
+        },0,1_000_000_000L/60,java.util.concurrent.TimeUnit.NANOSECONDS);
+    }
+    void stop(){
+        if(!active.remove(this)||!active.isEmpty())return;
+        task.cancel(false);
+        if(resolution!=null){resolution.timeEndPeriod(1);resolution=null;}
     }
 }
