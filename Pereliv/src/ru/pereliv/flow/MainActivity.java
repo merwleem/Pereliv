@@ -119,7 +119,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(Build.VERSION.SDK_INT>=33){
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::back);
         }
-        redraw();handler.post(tick);
+        redraw();handler.post(tick);welcome(state==null);
     }
     private void inset(){
         if(root!=null)root.setPadding(full?0:leftInset,full?0:topInset,full?0:rightInset,full?0:bottomInset);
@@ -158,7 +158,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(watch!=null&&Session.active!=null&&Session.active.phase==WATCH)controlBar(Session.active);
     }
     @Override public void onDestroy(){
-        stopDrop();handler.removeCallbacksAndMessages(null);
+        if(tour!=null)tour.dismiss();stopDrop();handler.removeCallbacksAndMessages(null);
         if(Session.ui==this){
             Session.ui=null;
             Session s=Session.active;
@@ -191,7 +191,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         wide=c.screenWidthDp>=760;
         int theme=prefs.getInt("theme",0);
         if(theme!=0)dark=theme==2;
-        bg=dark?0xff15131c:0xfffbf9ff;
+        bg=dark?0xff10182b:0xffeff5ff;
         ink=dark?0xfff0ecfa:0xff211d30;
         muted=dark?0xffc7c1d5:0xff5d586c;
         primary=dark?0xffc9b9ff:0xff5a40c1;
@@ -212,7 +212,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(colors==null||chosenPalette!=choice||dark!=colors.scheme.isDark){
             colors=new Colors(this,choice,dark);chosenPalette=choice;
         }
-        ink=colors.foreground;muted=colors.muted;bg=colors.background;
+        ink=colors.foreground;muted=colors.muted;
         primary=colors.primary;onPrimary=colors.onPrimary;
         tonal=colors.container;onTonal=colors.onContainer;soft=colors.soft;
         green=colors.other;onGreen=colors.onOther;accent=colors.accent;
@@ -326,6 +326,162 @@ public final class MainActivity extends Activity implements Session.Ui {
         icon(row,kind,fg,22);space(row,12);
         row.addView(text(body,14,fg,450),flex());return row;
     }
+    private final class Bunny extends View {
+        final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final long birth=SystemClock.uptimeMillis();
+        final boolean live;
+        final int coat,face;
+        Bunny(boolean live,int coat,int face){
+            super(MainActivity.this);this.live=live&&motion();this.coat=coat;this.face=face;
+        }
+    final Path head=new Path();
+    {
+        head.moveTo(39f,47f);
+        head.lineTo(35f,33f);
+        head.cubicTo(32f,22f,48f,19f,50f,30f);
+        head.lineTo(52f,42f);
+        head.quadTo(54f,41.6f,56f,42f);
+        head.lineTo(58f,30f);
+        head.cubicTo(60f,19f,76f,22f,73f,33f);
+        head.lineTo(69f,47f);
+        head.cubicTo(76f,51f,80f,58f,80f,65f);
+        head.cubicTo(80f,77f,68f,86f,54f,86f);
+        head.cubicTo(40f,86f,28f,77f,28f,65f);
+        head.cubicTo(28f,58f,32f,51f,39f,47f);
+        head.close();
+    }
+    final Path eye=new Path();
+    {
+        eye.moveTo(40f,64f);
+        eye.cubicTo(40f,56.5f,46.5f,56.5f,46.5f,64f);
+        eye.cubicTo(46.5f,71.5f,40f,71.5f,40f,64f);
+        eye.close();
+    }
+    final Path wink=new Path();
+    {
+        wink.moveTo(57f,64f);
+        wink.cubicTo(60f,60f,65f,60f,68.5f,63f);
+        wink.quadTo(70f,65f,67.5f,66f);
+        wink.quadTo(67f,66.3f,66f,65.5f);
+        wink.quadTo(63f,63f,59.5f,66.3f);
+        wink.quadTo(56f,68f,57f,64f);
+        wink.close();
+    }
+    final Path nose=new Path();
+    {
+        nose.moveTo(52f,70f);
+        nose.lineTo(56f,70f);
+        nose.quadTo(58f,70f,56.6f,72f);
+        nose.lineTo(55f,74.2f);
+        nose.quadTo(54f,75.5f,53f,74.2f);
+        nose.lineTo(51.4f,72f);
+        nose.quadTo(50f,70f,52f,70f);
+        nose.close();
+    }
+    final Path star=new Path();
+    {
+        star.moveTo(72.5f,55f);
+        star.quadTo(73f,53f,73.5f,55f);
+        star.quadTo(74.5f,58f,77f,58.5f);
+        star.quadTo(79f,59f,77f,59.7f);
+        star.quadTo(74.5f,60.5f,73.5f,63f);
+        star.quadTo(73f,65f,72.5f,63f);
+        star.quadTo(71.5f,60.5f,69f,59.7f);
+        star.quadTo(67f,59f,69f,58.5f);
+        star.quadTo(71.5f,58f,72.5f,55f);
+        star.close();
+    }
+        @Override protected void onDraw(Canvas c){
+            float t=live?(SystemClock.uptimeMillis()-birth)*.001f:0;
+            float bob=(float)Math.sin(t*3);
+            float sz=Math.min(getWidth(),getHeight())/108f;
+            c.save();c.translate(getWidth()/2f,getHeight()/2f);c.scale(sz,sz);
+            c.translate(-54,-54);
+            brush.setColor(coat);c.drawRoundRect(0,0,108,108,34,34,brush);
+            c.translate(0,-bob*3);c.rotate(bob*6,54,68);
+            brush.setColor(face);c.drawPath(head,brush);
+            brush.setColor(coat);c.drawPath(nose,brush);c.drawPath(wink,brush);
+            float blink=Math.min(1,Math.abs(t%2.8f-1.6f)*9);
+            c.save();c.scale(1,.12f+.88f*blink,43,64);c.drawPath(eye,brush);c.restore();
+            float k=1+.22f*(float)Math.sin(t*5);
+            c.scale(k,k,73,59);brush.setColor(coat==BLUE?0xff23dcff:coat);c.drawPath(star,brush);
+            c.restore();if(live&&isShown())postInvalidateOnAnimation();
+        }
+    }
+    static final int BLUE=0xff040961;
+    private Bunny badge;
+    private Dialog tour;
+    private int installed(){
+        try{return getPackageManager().getPackageInfo(getPackageName(),0).versionCode;}
+        catch(PackageManager.NameNotFoundException e){return 20;}
+    }
+    private void welcome(boolean animate){
+        if(page!=HOME||Session.active!=null||badge==null)return;
+        final Bunny target=badge;
+        Runnable done=()->{
+            if(!isFinishing()&&!isDestroyed()&&resumed&&Session.active==null&&page==HOME
+                &&prefs.getInt("tourVersion",-1)!=installed()&&tour==null) tourStep(0);
+        };
+        if(!animate||!motion()){root.post(done);return;}
+        FrameLayout layer=new FrameLayout(this);
+        layer.setClickable(true);
+        View sky=new View(this);sky.setBackgroundColor(BLUE);
+        layer.addView(sky,new FrameLayout.LayoutParams(MATCH,MATCH));
+        Bunny flyer=new Bunny(false,BLUE,Color.WHITE);
+        int size=d(156);
+        layer.addView(flyer,new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
+        target.setAlpha(0f);
+        root.addView(layer,new FrameLayout.LayoutParams(MATCH,MATCH));
+        layer.post(()->{
+            if(!layer.isAttachedToWindow())return;
+            int[] start=new int[2],end=new int[2];
+            flyer.getLocationInWindow(start);target.getLocationInWindow(end);
+            float dx=end[0]-start[0]+(target.getWidth()-size)*.5f;
+            float dy=end[1]-start[1]+(target.getHeight()-size)*.5f;
+            float scale=target.getWidth()/(float)size;
+            android.animation.ValueAnimator anim=android.animation.ValueAnimator.ofFloat(0,1);
+            anim.setDuration(760);anim.setStartDelay(160);
+            anim.setInterpolator(new PathInterpolator(.32f,0,.15f,1));
+            anim.addUpdateListener(a->{
+                float u=(float)a.getAnimatedValue();
+                sky.setAlpha(Math.max(0,1-u*1.35f));
+                flyer.setTranslationX(dx*u);flyer.setTranslationY(dy*u-d(42)*4*u*(1-u));
+                float z=1+(scale-1)*u;
+                flyer.setScaleX(z);flyer.setScaleY(z);
+                flyer.setRotation(-10*(float)Math.sin(Math.PI*u));
+            });
+            anim.addListener(new android.animation.AnimatorListenerAdapter(){
+                public void onAnimationEnd(android.animation.Animator a){
+                    target.setAlpha(1);root.removeView(layer);done.run();
+                }
+            });
+            layer.setOnClickListener(v->anim.end());anim.start();
+        });
+    }
+    private void tourStep(int i){
+        String[] titles={"Привет! Я зайчик flowly","Покажем экран?","А ещё можно отправлять файлы"};
+        String[] tips={"Открой flowly на обоих устройствах и подключи их к одной сети Wi-Fi. Выбери второе устройство в списке рядом.",
+            "Нажми «Показать экран». На втором устройстве выбери «Смотреть экран» и введи код. Управление разрешай только тем, кому доверяешь.",
+            "Открой «Файлы», выбери фото или документ и передай код получателю. Чтобы снова увидеть подсказки, нажми на зайчика вверху."};
+        tour=sheet("Знакомство  ·  "+(i+1)+" из 3","",(dlg,col)->{
+            Bunny guide=new Bunny(true,BLUE,Color.WHITE);
+            int side=d(getResources().getConfiguration().screenHeightDp<480?68:112);
+            LinearLayout.LayoutParams layout=lp(side,side);layout.gravity=Gravity.CENTER_HORIZONTAL;layout.topMargin=d(14);
+            col.addView(guide,layout);
+            appear(guide,12,30,.76f);
+            add(col,center(titles[i],21,ink,650),18);
+            add(col,center(tips[i],16,muted,400),10);
+            add(col,button(i==2?"Начать":"Дальше",i==2?Art.CHECK:Art.ARROW,primary,onPrimary,()->{
+                dlg.dismiss();tour=null;
+                if(i==2)finishGuide();else tourStep(i+1);
+            }),18);
+            if(i<2)add(col,button("Пропустить",0,soft,ink,()->{dlg.dismiss();finishGuide();}),7);
+            dlg.setOnCancelListener(v->finishGuide());
+        });
+    }
+    private void finishGuide(){
+        tour=null;prefs.edit().putInt("tourVersion",installed()).apply();
+    }
     private void scaffold(boolean home,boolean guide){
         LinearLayout outer=column();outer.setGravity(Gravity.CENTER_HORIZONTAL);
         Art paper=new Art(this,Art.PAPER,primary);
@@ -338,7 +494,10 @@ public final class MainActivity extends Activity implements Session.Ui {
         LinearLayout top=row();
         top.setPadding(d(edge-5),d(6),d(edge-5),d(6));
         if(home){
-            space(top,5);icon(top,Art.LOGO,colors!=null?colors.scheme.primaryPalette.tone(42):dark?0xff8766ed:primary,37);space(top,9);
+            space(top,5);badge=new Bunny(false,primary,onPrimary);
+            badge.setContentDescription("Зайчик flowly · Показать подсказки");
+            badge.setOnClickListener(v->{if(tour==null)tourStep(0);});
+            top.addView(badge,lp(d(40),d(40)));space(top,9);
             TextView wordmark=text("flowly",23,ink,700);
             wordmark.setSingleLine();wordmark.setAutoSizeTextTypeUniformWithConfiguration(13,23,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             top.addView(wordmark,new LinearLayout.LayoutParams(0,d(40),1));
@@ -1180,6 +1339,15 @@ public final class MainActivity extends Activity implements Session.Ui {
             })),5);
         }
     }
+    private void updatePrompt(String title,String message,String action,int icon,String cancel,Runnable run){
+        sheet(title,message,(dialog,content)->{
+            add(content,button(action,icon,primary,onPrimary,()->{
+                dialog.dismiss();
+                run.run();
+            }),18);
+            add(content,button(cancel,0,soft,ink,dialog::dismiss),8);
+        });
+    }
     void update(boolean manual){
         if(checking)return;checking=true;
         if(manual)toast("Проверяем GitHub…");
@@ -1193,10 +1361,26 @@ public final class MainActivity extends Activity implements Session.Ui {
                 android.content.pm.PackageInfo info=getPackageManager().getPackageArchiveInfo(file.getPath(),PackageManager.GET_SIGNATURES);
                 android.content.pm.PackageInfo self=getPackageManager().getPackageInfo(getPackageName(),PackageManager.GET_SIGNATURES);
                 if(info==null||!getPackageName().equals(info.packageName)||info.versionCode<=self.versionCode||info.signatures==null||!java.util.Arrays.equals(self.signatures,info.signatures)){Inbox.discard(uri);throw new java.io.IOException();}
-                handler.post(()->{if(resumed&&Session.active==null)new AlertDialog.Builder(this).setTitle("flowly "+r.version).setMessage("Обновление скачано. Установить?")
-                    .setNegativeButton("Позже",null).setPositiveButton("Установить",(d,w)->openDocument(uri,"application/vnd.android.package-archive")).show();
-                    else prefs.edit().putLong("updateTime",0).apply();});
-            }catch(Exception e){if(manual)handler.post(()->{if(resumed)new AlertDialog.Builder(this).setMessage("Не удалось получить или проверить обновление. Для закрытого репозитория войдите в GitHub через браузер.").setPositiveButton("Релизы",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(Release.page)))).setNegativeButton("Закрыть",null).show();});}
+                handler.post(()->{
+                    if(!resumed||isFinishing()||isDestroyed()||Session.active!=null){
+                        prefs.edit().putLong("updateTime",0).apply();
+                        return;
+                    }
+                    updatePrompt("flowly "+r.version,"Обновление скачано. Установить сейчас?",
+                        "Установить",Art.DOWN,"Позже",
+                        ()->openDocument(uri,"application/vnd.android.package-archive"));
+                });
+            }catch(Exception e){
+                if(manual)handler.post(()->{
+                    if(!resumed||isFinishing()||isDestroyed())return;
+                    updatePrompt("Не удалось обновить flowly",
+                        "Не получилось скачать или проверить обновление. Попробуйте позже или откройте страницу релизов на GitHub.",
+                        "Открыть GitHub",Art.LINK,"Закрыть",()->{
+                            try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(Release.page)));}
+                            catch(android.content.ActivityNotFoundException missing){toast("Не найден браузер");}
+                        });
+                });
+            }
             finally{handler.post(()->checking=false);}
         });
     }
@@ -1285,8 +1469,16 @@ public final class MainActivity extends Activity implements Session.Ui {
         boolean autoUpdate=prefs.getBoolean("updates",true);
         add(right,toggle(Art.DOWN,"Автообновления","Скачивать новые версии с GitHub",autoUpdate,()->{prefs.edit().putBoolean("updates",!autoUpdate).apply();redraw();}),12);
         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
-        add(right,center("flowly  ·  2.6",14,muted,450),24);
-        add(right,center("devoped by merwleem :P",14,muted,450),5);
+        add(right,center("flowly  ·  2.7",14,muted,450),24);
+        TextView credit=center("developed by merwleem :P",14,primary,500);
+        credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+        credit.setMinHeight(d(48));
+        credit.setContentDescription("developed by merwleem :P · Открыть профиль в Telegram");
+        clickable(credit,Color.TRANSPARENT,24,24,()->{
+            try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://t.me/merwleem")));}
+            catch(android.content.ActivityNotFoundException missing){toast("Не найден Telegram или браузер");}
+        });
+        add(right,credit,5);
     }
     private void deleteHistory(History.Entry e){
         sheet(e==null?"Очистить историю?":"Удалить запись?",
@@ -2104,6 +2296,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(pin!=null)digits=pin.getText().toString();
         if(ip!=null)address=ip.getText().toString();
         Session s=Session.active;
+        if(s!=null&&tour!=null){tour.dismiss();tour=null;}
         if(s!=null&&s.monitor){
             root.removeAllViews();colors();systemBars(false);inset();
             scaffold(false,false);

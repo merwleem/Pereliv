@@ -14,7 +14,7 @@ final class Release {
             URL u=new URL(url);String host=u.getHost();
             if(!u.getProtocol().equals("https")||!(host.equals("github.com")||host.equals("api.github.com")||host.endsWith(".githubusercontent.com")))throw new IOException();
             HttpURLConnection c=(HttpURLConnection)u.openConnection();
-            c.setRequestProperty("User-Agent","Pereliv/2.6");c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent","flowly/2.7");c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(10000);c.setReadTimeout(25000);
             int code=c.getResponseCode();
             if(code==200)return c.getInputStream();
@@ -34,7 +34,7 @@ final class Release {
         }
         String json=buf.toString("UTF-8"),tag=field(json,"tag_name");
         if(!tag.matches("v[0-9]{1,5}([.][0-9]{1,5}){1,2}"))return null;
-        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,6,0};
+        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,7,0};
         for(int i=0;i<3;i++){int n=i<a.length?Integer.parseInt(a[i]):0;if(n>base[i])break;if(n<base[i]||i==2)return null;}
         String file="Pereliv-"+v+(pc?"-Windows-x64-Setup.exe":".apk");
         Matcher m=Pattern.compile("\"name\"\\s*:\\s*\""+Pattern.quote(file)+"\"").matcher(json);
