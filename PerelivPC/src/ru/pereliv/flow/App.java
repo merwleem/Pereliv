@@ -41,6 +41,42 @@ public final class App extends JFrame {
         if(gap>0)p.add(Box.createVerticalStrut(gap));
         c.setAlignmentX(0);c.setMaximumSize(new Dimension(2000,c.getPreferredSize().height));p.add(c);
     }
+    static final class GlidePane extends JScrollPane {
+        double target,position;
+        long last;
+        final Pulse glide=new Pulse(this::step);
+        GlidePane(Component view){
+            super(view);
+            getVerticalScrollBar().addAdjustmentListener(e->{
+                if(e.getValueIsAdjusting()||e.getValue()!=Math.round(position))glide.stop();
+            });
+        }
+        protected void processMouseWheelEvent(MouseWheelEvent e){
+            if(!pref.getBoolean("motion",true)||e.isShiftDown()||!getVerticalScrollBar().isVisible()){
+                super.processMouseWheelEvent(e);return;
+            }
+            JScrollBar b=getVerticalScrollBar();
+            double dy=e.getPreciseWheelRotation()*(e.getScrollType()==MouseWheelEvent.WHEEL_BLOCK_SCROLL
+                ? b.getBlockIncrement() : e.getScrollAmount()*b.getUnitIncrement());
+            if(!glide.isRunning()){
+                position=target=b.getValue();last=System.nanoTime();
+            }
+            if((target-position)*dy<0)target=position;
+            target=Math.max(b.getMinimum(),Math.min(b.getMaximum()-b.getVisibleAmount(),target+dy));
+            e.consume();glide.start();
+        }
+        boolean step(){
+            if(!isShowing())return false;
+            JScrollBar b=getVerticalScrollBar();
+            long now=System.nanoTime();
+            target=Math.min(target,b.getMaximum()-b.getVisibleAmount());
+            position+=(target-position)*(-Math.expm1(-(now-last)/53e6));last=now;
+            boolean more=Math.abs(target-position)>.45;
+            if(!more)position=target;
+            b.setValue((int)Math.round(position));return more;
+        }
+        public void removeNotify(){glide.stop();super.removeNotify();}
+    }
     static final class MotionPane extends JPanel {
         long start;
         int direction;
@@ -122,7 +158,7 @@ public final class App extends JFrame {
         return choice[0];
     }
     App(){
-        super("Перелив");setIconImage(new ImageIcon("mark.png").getImage());
+        super("flowly");setIconImage(new ImageIcon("mark.png").getImage());
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter(){public void windowClosing(WindowEvent e){
             if(job!=null)job.stop("Завершено");close(listener);if(near!=null)near.close();dispose();System.exit(0);
@@ -144,7 +180,7 @@ public final class App extends JFrame {
     void home(int page){
         ((MotionPane)body).enter(page>=tab?1:-1);nearList=null;tab=page;body.removeAll();pin.setText("");
         JPanel top=new JPanel(new BorderLayout());top.setOpaque(false);pad(top,14,24);
-        JLabel brand=label(" Перелив",25,INK);
+        JLabel brand=label(" flowly",25,INK);
         brand.setIcon(new ImageIcon(new ImageIcon("mark.png").getImage().getScaledInstance(42,42,Image.SCALE_SMOOTH)));top.add(brand,BorderLayout.WEST);
         JPanel tabs=row();String[] names={"Экран","Файлы","Устройства","Настройки"};
         for(int i=0;i<names.length;i++){
@@ -159,7 +195,7 @@ public final class App extends JFrame {
         JPanel columns=new JPanel(new GridLayout(1,2,16,0));columns.setOpaque(false);pad(columns,4,24);
         JPanel a=card(SOFT),b=card(surface);columns.add(a);columns.add(b);body.add(columns);
         add(a,label(files?"Отправить файл":"Показать экран",27,INK),0);
-        add(a,label(files?"С компьютера на телефон":"Откройте «Перелив» на втором устройстве",15,FAINT),6);
+        add(a,label(files?"С компьютера на телефон":"Откройте «flowly» на втором устройстве",15,FAINT),6);
         Artwork hero=new Artwork(files);add(a,hero,10);
         if(!files)add(a,audio,10);
         add(a,button(files?"Выбрать файл":"Создать код",PURPLE,onPrimary,()->offer(files)),16);
@@ -252,7 +288,7 @@ public final class App extends JFrame {
         SwingUtilities.invokeLater(t);return t.get();
     }
     boolean confirm(Flow f,String title,String detail)throws Exception{
-        return dialog(f,()->JOptionPane.showConfirmDialog(this,new Object[]{label(title,18,INK),label(detail,14,FAINT)},"Перелив",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION);
+        return dialog(f,()->JOptionPane.showConfirmDialog(this,new Object[]{label(title,18,INK),label(detail,14,FAINT)},"flowly",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION);
     }
     File destination(Flow f,String name)throws Exception{
         return dialog(f,()->{
@@ -286,7 +322,7 @@ public final class App extends JFrame {
             }));
             add(page,buttons,4);
         }
-        JScrollPane sc=new JScrollPane(page);sc.setBorder(new EmptyBorder(10,25,10,25));sc.getVerticalScrollBar().setUnitIncrement(21);
+        JScrollPane sc=new GlidePane(page);sc.setBorder(new EmptyBorder(10,25,10,25));sc.getVerticalScrollBar().setUnitIncrement(21);
         sc.getViewport().setBackground(BG);sc.setBackground(BG);body.add(sc);
     }
     static final java.util.prefs.Preferences pref=java.util.prefs.Preferences.userNodeForPackage(App.class);
@@ -331,7 +367,7 @@ public final class App extends JFrame {
     void settings(){
         JPanel cols=new JPanel(new GridLayout(1,2,16,0)){public Dimension getPreferredSize(){return new Dimension(Math.max(720,body.getWidth()-28),Math.max(740,super.getPreferredSize().height));}};cols.setOpaque(false);pad(cols,4,24);
         JPanel a=card(surface),b=card(SOFT);cols.add(a);cols.add(b);
-        JScrollPane scroll=new JScrollPane(cols);scroll.setBorder(null);
+        JScrollPane scroll=new GlidePane(cols);scroll.setBorder(null);
         scroll.getViewport().setBackground(BG);scroll.getVerticalScrollBar().setUnitIncrement(28);
         body.add(scroll);
         add(a,label("Оформление",25,INK),0);
@@ -382,9 +418,9 @@ public final class App extends JFrame {
         add(a,button("История трансляций",SOFT,INK,()->{
             JTextArea log=new JTextArea(pref.get("recent","Нет записей"),12,38);
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
-            if(JOptionPane.showOptionDialog(this,new JScrollPane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
+            if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.5",20,INK),17);
+        add(b,label("Обновления · 2.6",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
     }
@@ -406,7 +442,7 @@ public final class App extends JFrame {
         });
     }
     boolean invitation(Near.Peer peer,boolean host){
-        JDialog dialog=new JDialog(this,"Перелив",true);
+        JDialog dialog=new JDialog(this,"flowly",true);
         dialog.setUndecorated(true);dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         JPanel box=card(surface);dialog.setContentPane(box);
         dialog.setBackground(surface);
@@ -440,7 +476,7 @@ public final class App extends JFrame {
     }
     void nearby(JPanel col,int height){
         add(col,label("Устройства рядом",19,INK),12);nearList=col();
-        JScrollPane sc=new JScrollPane(nearList);sc.setBorder(null);sc.setOpaque(false);sc.getViewport().setOpaque(false);sc.setPreferredSize(new Dimension(270,height));
+        JScrollPane sc=new GlidePane(nearList);sc.setBorder(null);sc.setOpaque(false);sc.getViewport().setOpaque(false);sc.setPreferredSize(new Dimension(270,height));
         sc.getVerticalScrollBar().setUnitIncrement(32);add(col,sc,5);renderNear();
     }
     void renderNear(){
@@ -468,13 +504,13 @@ public final class App extends JFrame {
                 File file=dir.resolve(r.filename).toFile();r.download(file);
                 SwingUtilities.invokeLater(()->{
                     status.setText("Скачано обновление "+r.version);
-                    if(job==null&&JOptionPane.showConfirmDialog(this,"Установить Перелив "+r.version+"? Приложение закроется.","Обновление",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION){
+                    if(job==null&&JOptionPane.showConfirmDialog(this,"Установить flowly "+r.version+"? Приложение закроется.","Обновление",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION){
                         try{new ProcessBuilder(file.getAbsolutePath()).start();System.exit(0);}catch(Exception e){status.setText("Не удалось запустить установщик");}
                     }
                 });
             }catch(Exception e){if(manual)SwingUtilities.invokeLater(()->{
                 status.setText("Обновление недоступно");
-                if(JOptionPane.showConfirmDialog(this,"Не удалось проверить релиз. Открыть GitHub в браузере?","Перелив",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION)
+                if(JOptionPane.showConfirmDialog(this,"Не удалось проверить релиз. Открыть GitHub в браузере?","flowly",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION)
                     try{Desktop.getDesktop().browse(URI.create(Release.page));}catch(Exception ignored){}
             });}finally{SwingUtilities.invokeLater(()->updating=false);}
         });

@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import static ru.pereliv.flow.App.*;
 
 public final class Setup {
-    final JFrame window=new JFrame("Перелив  ·  2.5");
+    final JFrame window=new JFrame("flowly  ·  2.6");
     final JPanel root=new JPanel(new BorderLayout(0,12));
     final Path dest;
     final boolean uninstall;
@@ -27,18 +27,18 @@ public final class Setup {
         root.removeAll();busy=step==1;
         MotionPane pane=new MotionPane();pane.setOpaque(false);root.add(pane);
         JPanel box=card(surface);pane.add(box);
-        JLabel brand=label("  Перелив    /    2.5",16,INK);
+        JLabel brand=label("  flowly    /    2.6",16,INK);
         brand.setIcon(new ImageIcon(window.getIconImage().getScaledInstance(36,36,Image.SCALE_SMOOTH)));App.add(box,brand,0);
         JPanel art=card(SOFT);pad(art,0,0);
         Artwork picture=new Artwork(step==1);
         picture.setPreferredSize(new Dimension(446,167));App.add(art,picture,0);App.add(box,art,14);
-        String title=uninstall?"Удалить Перелив?":switch(step){case 0->"Один экран на двоих";case 1->"Устанавливаем Перелив";case 2->"Всё готово";default->"Не удалось установить";};
+        String title=uninstall?"Удалить flowly?":switch(step){case 0->"Один экран на двоих";case 1->"Устанавливаем flowly";case 2->"Всё готово";default->"Не удалось установить";};
         App.add(box,label(title,27,INK),18);
         String sub=uninstall?"Приложение, ярлыки и доверенные пары будут удалены.":switch(step){
             case 0->"Показывайте экран и делитесь файлами по Wi-Fi.";
             case 1->"Копируем файлы приложения и компоненты видео.";
-            case 2->"Откройте Перелив на втором устройстве в одной сети.";
-            default->"Закройте Перелив и проверьте свободное место.";
+            case 2->"Откройте flowly на втором устройстве в одной сети.";
+            default->"Закройте flowly и проверьте свободное место.";
         };
         App.add(box,label(sub,15,FAINT),7);
         JPanel actions=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,2));actions.setOpaque(false);
@@ -52,7 +52,7 @@ public final class Setup {
             },"Install").start();
         }else if(step==2){
             actions.add(button("Закрыть",SOFT,INK,()->System.exit(0)));
-            actions.add(button("Открыть Перелив",PURPLE,onPrimary,()->System.exit(2)));
+            actions.add(button("Открыть flowly",PURPLE,onPrimary,()->System.exit(2)));
         }else{
             JLabel path=label(dest.toString(),13,FAINT);path.setToolTipText(dest.toString());App.add(box,path,14);
             if(!uninstall)App.add(box,label("Перед обновлением закройте запущенную версию.",13,FAINT),6);

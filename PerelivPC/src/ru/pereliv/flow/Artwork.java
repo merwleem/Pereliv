@@ -53,14 +53,20 @@ final class Artwork extends JPanel {
     static double ease(double x){
         x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);
     }
+    // Reach the new silhouette, overshoot by 6%, then settle without a jump.
+    static double morph(double x){
+        if(x<.62f)return 1.06f*ease(x/.62f);
+        if(x<.84f)return 1.06f-.072f*ease((x-.62f)/.22f);
+        return .988f+.012f*ease((x-.84f)/.16f);
+    }
     static void device(Graphics2D g,int side,int from,int to,double u,double t){
-        double v=ease(u),phone=(from==0?1-v:0)+(to==0?v:0);
+        double v=morph(u),phone=(from==0?1-v:0)+(to==0?v:0);
         double pc=(from==2?1-v:0)+(to==2?v:0);
         double stand=ease((pc-.21)/.79),foot=ease((pc-.55)/.45);
         double bar=1-ease(pc*2),camera=ease(phone);
         double w=119-57*phone+13*pc,h=89+30*phone-12*pc;
         Graphics2D a=(Graphics2D)g.create();
-        a.translate(side==0?-68:68,(side==0?-4:4)*Math.sin(t)+4-11*pc);
+        a.translate(side==0?-68:68,(side==0?-4:4)*Math.sin(t)+4-11*pc-(from==to?0:4*(morph(u)-ease(u))));
         a.rotate(Math.toRadians((side==0?-1:1)*(6+5*phone-4*pc+Math.cos(t)*2)));
         if(stand>0){
             rect(a,plum,-8,h/2,16,21*stand,3);

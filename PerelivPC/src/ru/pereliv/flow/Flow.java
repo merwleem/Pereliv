@@ -93,7 +93,7 @@ final class Flow {
                     link.tls.setSoTimeout(25000);
                     media.receive();
                 }
-            }catch(Exception e){if(!closed)stop(link==null?(code.length()==32?"Нет связи. Обновите оба устройства до 2.5 и повторите приглашение.":"Нет подключения. Проверьте код, сеть и брандмауэр."):"Передача прервана. Проверьте соединение и формат медиа.");}
+            }catch(Exception e){if(!closed)stop(link==null?(code.length()==32?"Нет связи. Обновите оба устройства до 2.6 и повторите приглашение.":"Нет подключения. Проверьте код, сеть и брандмауэр."):"Передача прервана. Проверьте соединение и формат медиа.");}
             finally{close(server);close(udp);close(socket);if(process!=null)process.destroyForcibly();}
         });
     }
