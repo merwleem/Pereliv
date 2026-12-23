@@ -14,7 +14,7 @@ final class Release {
             URL u=new URL(url);String host=u.getHost();
             if(!u.getProtocol().equals("https")||!(host.equals("github.com")||host.equals("api.github.com")||host.endsWith(".githubusercontent.com")))throw new IOException();
             HttpURLConnection c=(HttpURLConnection)u.openConnection();
-            c.setRequestProperty("User-Agent","flowly/2.8");c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent","flowly/2.8.1");c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(10000);c.setReadTimeout(25000);
             int code=c.getResponseCode();
             if(code==200)return c.getInputStream();
@@ -23,7 +23,7 @@ final class Release {
         }
         throw new IOException();
     }
-    static String field(String data,String key)throws Exception{
+    static String field(String data,String key)throws IOException{
         Matcher m=Pattern.compile("\""+key+"\"\\s*:\\s*\"([^\"]+)\"").matcher(data);
         if(!m.find())throw new IOException();return m.group(1);
     }
@@ -32,11 +32,14 @@ final class Release {
         try(InputStream s=get("https://api.github.com/repos/merwleem/Pereliv/releases/latest")){
             copy(s,buf,2097152);
         }
-        String json=buf.toString("UTF-8"),tag=field(json,"tag_name");
+        return parse(buf.toString("UTF-8"),pc);
+    }
+    static Release parse(String json,boolean pc)throws IOException{
+        String tag=field(json,"tag_name");
         if(!tag.matches("v[0-9]{1,5}([.][0-9]{1,5}){1,2}"))return null;
-        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,8,0};
+        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,8,1};
         for(int i=0;i<3;i++){int n=i<a.length?Integer.parseInt(a[i]):0;if(n>base[i])break;if(n<base[i]||i==2)return null;}
-        String file="Pereliv-"+v+(pc?"-Windows-x64-Setup.exe":".apk");
+        String file="flowly-"+v+(pc?"-Windows-x64-Setup.exe":".apk");
         Matcher m=Pattern.compile("\"name\"\\s*:\\s*\""+Pattern.quote(file)+"\"").matcher(json);
         if(!m.find())return null;
         String asset=json.substring(m.end(),json.indexOf("\"browser_download_url\"",m.end()));

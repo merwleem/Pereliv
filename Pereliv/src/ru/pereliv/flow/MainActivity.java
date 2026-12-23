@@ -399,7 +399,7 @@ public final class MainActivity extends Activity implements Session.Ui {
     private Dialog tour;
     private int installed(){
         try{return getPackageManager().getPackageInfo(getPackageName(),0).versionCode;}
-        catch(PackageManager.NameNotFoundException e){return 22;}
+        catch(PackageManager.NameNotFoundException e){return 23;}
     }
     private void welcome(boolean animate){
         if(page!=HOME||Session.active!=null||badge==null)return;
@@ -1464,7 +1464,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         boolean autoUpdate=prefs.getBoolean("updates",true);
         add(right,toggle(Art.DOWN,"Автообновления","Скачивать новые версии с GitHub",autoUpdate,()->{prefs.edit().putBoolean("updates",!autoUpdate).apply();redraw();}),12);
         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
-        add(right,center("flowly  ·  2.8",14,muted,450),24);
+        add(right,center("flowly  ·  2.8.1",14,muted,450),24);
         TextView credit=center("developed by merwleem :P",14,primary,500);
         credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
         credit.setMinHeight(d(48));
