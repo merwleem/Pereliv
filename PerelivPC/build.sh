@@ -22,7 +22,7 @@ fi
 unzip -p win/ff.whl '*.exe' >win/dist/ffmpeg.exe
 unzip -p win/ff.whl '*licenses/LICENSE' >win/dist/ImageIO-license.txt
 cp PerelivPC/{README.txt,BouncyCastle-LICENSE.txt} /usr/share/common-licenses/{GPL-3,Apache-2.0,LGPL-2.1} win/dist/
-java PerelivPC/Logo.java win/dist/mark.png
+java PerelivPC/src/ru/pereliv/flow/Bunny.java win/dist/mark.png
 convert win/dist/mark.png -define icon:auto-resize=256,128,64,48,32,16 win/dist/mark.ico
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -cp "$(echo win/dist/*.jar | tr ' ' ':')" -d win/classes $(find PerelivPC/src -name '*.java')
 (cd win/classes && zip -qr ../dist/Pereliv.jar .)
