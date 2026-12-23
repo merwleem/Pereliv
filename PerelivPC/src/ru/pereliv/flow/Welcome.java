@@ -6,10 +6,10 @@ import java.awt.event.*;
 import static ru.pereliv.flow.App.*;
 
 final class Welcome extends JComponent {
-    static final String VERSION="2.8.1";
+    static final String VERSION="2.9";
     final App app;
     final JLabel target;
-    final long start=System.nanoTime();
+    long start;
     final Pulse clock=new Pulse(this::frame);
     double u;
     Welcome(App app,JLabel target){
@@ -18,11 +18,11 @@ final class Welcome extends JComponent {
     }
     void begin(){
         if(!pref.getBoolean("motion",true)){finish();return;}
-        target.setVisible(false);
+        start=System.nanoTime();target.setVisible(false);
         app.setGlassPane(this);setVisible(true);clock.start();
     }
     boolean frame(){
-        double p=Math.max(0,Math.min(1,((System.nanoTime()-start)/1e6-180)/730));
+        double p=Math.max(0,Math.min(1,((System.nanoTime()-start)/1e6-1000)/730));
         u=1-Math.pow(1-p,3);
         if(p>=1||!app.isShowing()||app.job!=null){finish();return false;}
         repaint();return true;

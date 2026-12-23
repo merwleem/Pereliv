@@ -87,11 +87,47 @@ public final class App extends JFrame {
         });
         MotionPane(){super(new BorderLayout());}
         void enter(int dir){
-            timer.stop();p=1;
+            timer.stop();p=1;fade.stop();frost=null;
             if(!pref.getBoolean("motion",true))return;
             start=System.nanoTime();p=0;direction=dir;timer.start();
         }
+        java.awt.image.BufferedImage frost;
+        long transitionStart;
+        boolean opening;
+        final Pulse fade=new Pulse(()->{
+            if(!isShowing()||System.nanoTime()-transitionStart>=460000000L)frost=null;
+            repaint();return frost!=null;
+        });
+        // Only sample the connection panel or home page, never the remote desktop.
+        void transition(boolean connect){
+            fade.stop();frost=null;timer.stop();p=1;
+            if(!pref.getBoolean("motion",true)||!isShowing()||getWidth()<2||getHeight()<2)return;
+            int w=Math.max(8,Math.min(220,getWidth()/6)),h=Math.max(8,Math.min(180,getHeight()/6));
+            var sample=new java.awt.image.BufferedImage(w,h,java.awt.image.BufferedImage.TYPE_INT_RGB);
+            Graphics2D g=sample.createGraphics();
+            g.setColor(BG);g.fillRect(0,0,w,h);
+            g.scale(w/(double)getWidth(),h/(double)getHeight());super.paintChildren(g);g.dispose();
+            float[] kernel={1/16f,4/16f,6/16f,4/16f,1/16f};
+            for(int i=0;i<2;i++){
+                var k=new java.awt.image.Kernel(i==0?5:1,i==0?1:5,kernel);
+                sample=new java.awt.image.ConvolveOp(k,java.awt.image.ConvolveOp.EDGE_NO_OP,null).filter(sample,null);
+            }
+            opening=connect;frost=sample;transitionStart=System.nanoTime();fade.start();
+        }
         protected void paintChildren(Graphics graphics){
+            if(frost==null){paintPage(graphics);return;}
+            super.paintChildren(graphics);
+            double t=Math.min(1,(System.nanoTime()-transitionStart)/460000000.);
+            double u=t*t*(3-2*t);
+            Graphics2D g=(Graphics2D)graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            int x=(int)(getWidth()*.045*(opening?u:1-u)),y=(int)(getHeight()*.045*(opening?u:1-u));
+            g.setComposite(AlphaComposite.SrcOver.derive((float)(1-u)));
+            g.drawImage(frost,-x,-y,getWidth()+2*x,getHeight()+2*y,null);
+            g.setComposite(AlphaComposite.SrcOver.derive((float)(.28*(1-u))));
+            g.setColor(SOFT);g.fillRect(0,0,getWidth(),getHeight());g.dispose();
+        }
+        private void paintPage(Graphics graphics){
             if(p>=1){super.paintChildren(graphics);return;}
             Graphics2D g=(Graphics2D)graphics.create();double k=Math.pow(1-p,3);
             g.translate(direction*22*k,6*k);g.setComposite(AlphaComposite.SrcOver.derive((float)(1-.62*k)));
@@ -250,6 +286,7 @@ public final class App extends JFrame {
     Flow recorded;
     void active(Flow f){
         if(recorded!=f){
+            if(!f.files)((MotionPane)body).transition(true);
             recorded=f;
             if(pref.getBoolean("history",true)){
                 String when=java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy   HH:mm"));
@@ -288,7 +325,12 @@ public final class App extends JFrame {
     void disconnect(){if(job!=null)job.stop("Отключено");}
     void finish(String msg){
         if(max)maximize();
+        boolean leaving=recorded!=null&&!recorded.files;
         canvas.release();canvas.frame=null;recorded=null;job=null;status.setText(msg);home(tab);
+        if(leaving){
+            root.validate();
+            ((MotionPane)body).transition(false);
+        }
     }
     void remember(){
         if(job==null||job.pair==null)return;
@@ -453,7 +495,7 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.8.1",20,INK),17);
+        add(b,label("Обновления · 2.9",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
     }
