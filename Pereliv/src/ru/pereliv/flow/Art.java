@@ -45,7 +45,7 @@ final class Art extends View {
         path.quadTo(x-a*.1f,y+a*.1f,x-a,y);path.quadTo(x-a*.1f,y-a*.10f,x,y-a);
         fill(color);c.drawPath(path,p);
     }
-    void scene(Canvas c,float x,float y,float w,float h,float r,boolean phone){
+    void scene(Canvas c,float x,float y,float w,float h,float r,float phone){
         int saved=c.save();
         Path clip=new Path();
         clip.addRoundRect(new RectF(x,y,x+w,y+h),r,r,Path.Direction.CW);
@@ -53,7 +53,7 @@ final class Art extends View {
         c.translate(x,y);
         fill(0xffffb095);c.drawRect(0,0,w,h,p);
         float wave=(float)Math.sin(t*6.283185f);
-        float sun=(phone?0.25f:0.185f)*(1f+.055f*wave);
+        float sun=(.185f+.065f*phone)*(1f+.055f*wave);
         fill(0xffffeb9b);c.drawCircle(w*(.67f+.045f*wave),h*(.34f-.04f*wave),Math.min(w,h)*sun*1.28f,p);
         Path path=new Path();
         path.moveTo(-2,h*.45f);
@@ -77,22 +77,27 @@ final class Art extends View {
     static final int[][] PAIRS={{0,1},{0,2},{1,2},{1,0},{2,0},{2,1}};
     final int offset=new java.util.Random().nextInt(6);
     final long epoch=android.os.SystemClock.uptimeMillis();
-    void device(Canvas c,int side,int kind,float k,float dy,float drift){
-        boolean phone=kind==0,pc=kind==2;
-        float w=phone?62:pc?132:119,h=phone?119:pc?77:89;
-        c.save();c.translate(side==0?-68:68,(side==0?-dy:dy)+(pc?-7:4)+20*(1-k));
-        c.rotate((side==0?-1:1)*((phone?11:pc?2:6)+drift*2+(1-k)*16));
-        c.scale(k,.55f+.45f*k);
-        if(pc){
-            fill(0xff36257c);c.drawRoundRect(-8,h/2,8,h/2+21,3,3,p);
-            c.drawRoundRect(-28,h/2+17,28,h/2+23,3,3,p);
+    static float ease(float x){
+        x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);
+    }
+    void device(Canvas c,int side,int from,int to,float u,float dy,float drift){
+        float v=ease(u),phone=(from==0?1-v:0)+(to==0?v:0);
+        float pc=(from==2?1-v:0)+(to==2?v:0);
+        float stand=ease((pc-.21f)/.79f),foot=ease((pc-.55f)/.45f);
+        float bar=1-ease(pc*2),camera=ease(phone);
+        float w=119-57*phone+13*pc,h=89+30*phone-12*pc;
+        c.save();c.translate(side==0?-68:68,(side==0?-dy:dy)+4-11*pc);
+        c.rotate((side==0?-1:1)*(6+5*phone-4*pc+drift*2));
+        if(stand>0){
+            fill(0xff36257c);c.drawRoundRect(-8,h/2,8,h/2+21*stand,3,3,p);
+            if(foot>0)c.drawRoundRect(-28*foot,h/2+17*stand,28*foot,h/2+23*stand,3,3,p);
         }
-        float r=phone?13:pc?7:11;
+        float r=11+2*phone-4*pc;
         fill(0xff9483c6);c.drawRoundRect(-w/2-4,-h/2-1,w/2+6,h/2+9,r+4,r+4,p);
         fill(0xff261c4c);c.drawRoundRect(-w/2-5,-h/2-5,w/2+5,h/2+5,r+4,r+4,p);
         scene(c,-w/2,-h/2,w,h,r,phone);
-        if(phone){fill(0xff261c4c);c.drawRoundRect(-10,-56,10,-52,3,3,p);}
-        if(!pc){fill(0xffefe7ff);c.drawRoundRect(-10,h/2-6,10,h/2-4,2,2,p);}
+        if(camera>0){fill(0xff261c4c);c.drawRoundRect(-10*camera,-h/2+3,10*camera,-h/2+3+4*camera,3,3,p);}
+        if(bar>0){fill(0xffefe7ff);c.drawRoundRect(-10*bar,h/2-6,10*bar,h/2-4,2,2,p);}
         c.restore();
     }
     void transfer(Canvas c){
@@ -124,15 +129,9 @@ final class Art extends View {
         float cycle=(float)((android.os.SystemClock.uptimeMillis()-epoch)/3200.0);
         if(floaty==null)cycle=0;
         int n=(int)cycle;
-        float u=Math.max(0,(cycle-n-.73f)/.27f);u=u*u*(3-2*u);
+        float u=(cycle-n-.64f)/.36f;
         int[] curr=PAIRS[(offset+n)%6],next=PAIRS[(offset+n+1)%6];
-        for(int i=1;i>=0;i--){
-            if(curr[i]==next[i])device(c,i,curr[i],1,dy,drift);
-            else{
-                float k=(float)Math.abs(Math.cos(Math.PI*u));
-                if(k>.01f)device(c,i,u<.5f?curr[i]:next[i],k,dy,drift);
-            }
-        }
+        for(int i=1;i>=0;i--)device(c,i,curr[i],next[i],u,dy,drift);
         packets(c);
         shape(c,0xffd0f68b,-18,5,28+1.2f*twinkle,10,.065f,-t*6.283185f);
         c.save();c.translate(-17,5);c.scale(1.38f,1.38f);c.translate(-12,-12);

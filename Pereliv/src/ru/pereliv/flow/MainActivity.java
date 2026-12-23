@@ -1285,7 +1285,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         boolean autoUpdate=prefs.getBoolean("updates",true);
         add(right,toggle(Art.DOWN,"Автообновления","Скачивать новые версии с GitHub",autoUpdate,()->{prefs.edit().putBoolean("updates",!autoUpdate).apply();redraw();}),12);
         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
-        add(right,center("Перелив  ·  2.4",14,muted,450),24);
+        add(right,center("Перелив  ·  2.5",14,muted,450),24);
         add(right,center("devoped by merwleem :P",14,muted,450),5);
     }
     private void deleteHistory(History.Entry e){
