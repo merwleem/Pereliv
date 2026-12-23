@@ -1,0 +1,4 @@
+<resources>
+    <color name="bunny_blue">@android:color/system_accent1_600</color>
+    <color name="bunny_star">@android:color/system_accent3_500</color>
+</resources>
