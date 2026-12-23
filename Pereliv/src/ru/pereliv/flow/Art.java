@@ -80,13 +80,19 @@ final class Art extends View {
     static float ease(float x){
         x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);
     }
+    // Reach the new silhouette, overshoot by 6%, then settle without a jump.
+    static float morph(float x){
+        if(x<.62f)return 1.06f*ease(x/.62f);
+        if(x<.84f)return 1.06f-.072f*ease((x-.62f)/.22f);
+        return .988f+.012f*ease((x-.84f)/.16f);
+    }
     void device(Canvas c,int side,int from,int to,float u,float dy,float drift){
-        float v=ease(u),phone=(from==0?1-v:0)+(to==0?v:0);
+        float v=morph(u),phone=(from==0?1-v:0)+(to==0?v:0);
         float pc=(from==2?1-v:0)+(to==2?v:0);
         float stand=ease((pc-.21f)/.79f),foot=ease((pc-.55f)/.45f);
         float bar=1-ease(pc*2),camera=ease(phone);
         float w=119-57*phone+13*pc,h=89+30*phone-12*pc;
-        c.save();c.translate(side==0?-68:68,(side==0?-dy:dy)+4-11*pc);
+        c.save();c.translate(side==0?-68:68,(side==0?-dy:dy)+4-11*pc-(from==to?0:4*(morph(u)-ease(u))));
         c.rotate((side==0?-1:1)*(6+5*phone-4*pc+drift*2));
         if(stand>0){
             fill(0xff36257c);c.drawRoundRect(-8,h/2,8,h/2+21*stand,3,3,p);

@@ -253,7 +253,7 @@ public final class ScreenService extends Service {
                     }
                     if(!running||s.closed)break;
                     if(display==null){
-                        display=projection.createVirtualDisplay("Перелив",enc.w,enc.h,dpi,
+                        display=projection.createVirtualDisplay("flowly",enc.w,enc.h,dpi,
                                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,enc.surface,null,Session.main);
                         if(display==null)throw new IllegalStateException("Display failed");
                     }else{

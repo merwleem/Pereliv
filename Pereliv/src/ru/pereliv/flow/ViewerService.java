@@ -60,7 +60,7 @@ public final class ViewerService extends Service {
         PendingIntent open=PendingIntent.getActivity(this,41,view,flags);
         PendingIntent stop=PendingIntent.getService(this,42,new Intent(this,ViewerService.class).setAction("disconnect").putExtra("id",s.id),flags);
         Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_cast)
-            .setContentTitle(s.monitor?"Беспроводной монитор":"Перелив · Просмотр")
+            .setContentTitle(s.monitor?"Беспроводной монитор":"flowly · Просмотр")
             .setContentText((s.peer.isEmpty()?"":s.peer+" · ")+"Нажмите, чтобы вернуться")
             .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open).setOngoing(true)
             .setCategory(Notification.CATEGORY_SERVICE).setOnlyAlertOnce(true)

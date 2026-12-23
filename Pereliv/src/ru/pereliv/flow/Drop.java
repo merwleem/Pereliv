@@ -341,11 +341,11 @@ final class Drop {
         }
     }
     private byte[] page(String path){
-        StringBuilder html=new StringBuilder("<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content='width=device-width, initial-scale=1'><title>Перелив</title>"+
+        StringBuilder html=new StringBuilder("<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content='width=device-width, initial-scale=1'><title>flowly</title>"+
             "<style>body{background:#f4f1ff;color:#282342;font:17px system-ui;margin:6vh auto;padding:20px;max-width:530px}main{background:white;border-radius:36px;padding:24px}"+
             "b{color:#5943bc}h1{font-size:30px;font-weight:600}a{display:flex;justify-content:space-between;gap:12px;padding:18px;margin:6px 0;background:#eae5ff;border-radius:18px;text-decoration:none;color:#332876;overflow-wrap:anywhere}"+
             "a:first-of-type{background:#5943bc;color:white;border-radius:30px}a:after{content:'↓'}small{display:block;margin-top:24px;line-height:1.55}</style>"+
-            "<main><b>◉　Перелив</b><h1>Скачать с устройства</h1>");
+            "<main><b>◉　flowly</b><h1>Скачать с устройства</h1>");
         html.append("<a download href='").append(path).append("all'>").append(files.size()>1?"Скачать всё · ZIP":android.text.TextUtils.htmlEncode(label)).append("</a>");
         if(files.size()>1)for(int i=0;i<names.size();i++)html.append("<a download href='").append(path).append(i).append("'>").append(android.text.TextUtils.htmlEncode(names.get(i))).append("</a>");
         return html.append("<small>Ссылка действует 10 минут с момента создания. Оставьте приложение открытым на отправителе до конца скачивания.</small></main></html>").toString().getBytes(StandardCharsets.UTF_8);

@@ -339,7 +339,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         top.setPadding(d(edge-5),d(6),d(edge-5),d(6));
         if(home){
             space(top,5);icon(top,Art.LOGO,colors!=null?colors.scheme.primaryPalette.tone(42):dark?0xff8766ed:primary,37);space(top,9);
-            TextView wordmark=text("Перелив",23,ink,700);
+            TextView wordmark=text("flowly",23,ink,700);
             wordmark.setSingleLine();wordmark.setAutoSizeTextTypeUniformWithConfiguration(13,23,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             top.addView(wordmark,new LinearLayout.LayoutParams(0,d(40),1));
             wordmark.setGravity(Gravity.CENTER_VERTICAL);
@@ -349,7 +349,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             space(top,5);
         }else{
             top.addView(circle(Art.BACK,ink,Color.TRANSPARENT,"Назад",this::back),lp(d(48),d(48)));
-            space(top,5);top.addView(text("Перелив",20,ink,600),flex());
+            space(top,5);top.addView(text("flowly",20,ink,600),flex());
         }
         if(guide){
             top.addView(circle(Art.HELP,ink,soft,"Как подключиться",()->{previous=page;page=GUIDE;redraw();}),lp(d(46),d(46)));
@@ -569,7 +569,7 @@ public final class MainActivity extends Activity implements Session.Ui {
                 add(right,button("Сбросить выбор",Art.CLOSE,Color.TRANSPARENT,primary,()->{picked.clear();sharedUrl="";selection="";redraw();}),8);
             }else{
                 add(right,button("Получить по коду",Art.KEYS,green,onGreen,this::receiveDialog),wide?0:12);
-                add(right,note(Art.INFO,"Для нескольких файлов «Перелив» создаст ZIP прямо во время передачи.",ink,soft),15);
+                add(right,note(Art.INFO,"Для нескольких файлов «flowly» создаст ZIP прямо во время передачи.",ink,soft),15);
             }
             return;
         }
@@ -594,7 +594,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             TextView url=text(f.url,16,onTonal,550);url.setTextIsSelectable(true);pad(url,16,16);url.setBackground(round(tonal,22));add(right,url,wide?0:16);
             add(right,button("Скопировать",Art.LINK,primary,onPrimary,()->{
                 if(f.url.isEmpty())return;
-                getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Перелив",f.url));toast("Ссылка скопирована");
+                getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("flowly",f.url));toast("Ссылка скопирована");
             }),12);
             add(right,button("Поделиться",Art.ARROW,green,onGreen,()->{
                 if(!f.url.isEmpty())startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,f.url),"Передать ссылку"));
@@ -624,7 +624,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         try{
             Intent view=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,type)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            view.setClipData(ClipData.newRawUri("Перелив",uri));
+            view.setClipData(ClipData.newRawUri("flowly",uri));
             startActivity(view);
         }catch(RuntimeException e){toast("Не удалось открыть файл. Выберите его в файловом менеджере.");}
     }
@@ -1045,7 +1045,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         return dialog;
     }
     private void choose(String caption,String key,String[] labels,int selected){
-        sheet(caption,"rate".equals(key)?"Верхний предел при передаче экрана. Если устройство не поддерживает выбранную частоту, «Перелив» снизит её. На неподвижном экране кадров меньше.":"",(dialog,col)->{
+        sheet(caption,"rate".equals(key)?"Верхний предел при передаче экрана. Если устройство не поддерживает выбранную частоту, «flowly» снизит её. На неподвижном экране кадров меньше.":"",(dialog,col)->{
             for(int i=0;i<labels.length;i++){
                 final int choice=i;
                 LinearLayout item=row();pad(item,16,16);
@@ -1081,8 +1081,8 @@ public final class MainActivity extends Activity implements Session.Ui {
     private void accessibilityInfo(){
         boolean enabled=TouchService.available();
         String info=enabled?
-            "Служба «Перелив · Управление экраном» включена. Перед каждой трансляцией вы выбираете, разрешать ли управление. Остановить его можно в приложении или в уведомлении.":
-            "На устройстве, которым будут управлять, откройте «Специальные возможности» и включите службу «Перелив · Управление экраном». Вернитесь сюда и подтвердите управление для конкретного сеанса.";
+            "Служба «flowly · Управление экраном» включена. Перед каждой трансляцией вы выбираете, разрешать ли управление. Остановить его можно в приложении или в уведомлении.":
+            "На устройстве, которым будут управлять, откройте «Специальные возможности» и включите службу «flowly · Управление экраном». Вернитесь сюда и подтвердите управление для конкретного сеанса.";
         sheet("Управление экраном",info+"\n\nСлужба передаёт нажатия и свайпы в Android и выполняет команды «Назад» и «Домой». Доступ к чтению окон ей не нужен. Для просмотра достаточно обычного показа.",(dlg,col)->{
             add(col,button("Спец. возможности",Art.SETTINGS,primary,onPrimary,()->{
                 dlg.dismiss();
@@ -1193,7 +1193,7 @@ public final class MainActivity extends Activity implements Session.Ui {
                 android.content.pm.PackageInfo info=getPackageManager().getPackageArchiveInfo(file.getPath(),PackageManager.GET_SIGNATURES);
                 android.content.pm.PackageInfo self=getPackageManager().getPackageInfo(getPackageName(),PackageManager.GET_SIGNATURES);
                 if(info==null||!getPackageName().equals(info.packageName)||info.versionCode<=self.versionCode||info.signatures==null||!java.util.Arrays.equals(self.signatures,info.signatures)){Inbox.discard(uri);throw new java.io.IOException();}
-                handler.post(()->{if(resumed&&Session.active==null)new AlertDialog.Builder(this).setTitle("Перелив "+r.version).setMessage("Обновление скачано. Установить?")
+                handler.post(()->{if(resumed&&Session.active==null)new AlertDialog.Builder(this).setTitle("flowly "+r.version).setMessage("Обновление скачано. Установить?")
                     .setNegativeButton("Позже",null).setPositiveButton("Установить",(d,w)->openDocument(uri,"application/vnd.android.package-archive")).show();
                     else prefs.edit().putLong("updateTime",0).apply();});
             }catch(Exception e){if(manual)handler.post(()->{if(resumed)new AlertDialog.Builder(this).setMessage("Не удалось получить или проверить обновление. Для закрытого репозитория войдите в GitHub через браузер.").setPositiveButton("Релизы",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(Release.page)))).setNegativeButton("Закрыть",null).show();});}
@@ -1285,7 +1285,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         boolean autoUpdate=prefs.getBoolean("updates",true);
         add(right,toggle(Art.DOWN,"Автообновления","Скачивать новые версии с GitHub",autoUpdate,()->{prefs.edit().putBoolean("updates",!autoUpdate).apply();redraw();}),12);
         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
-        add(right,center("Перелив  ·  2.5",14,muted,450),24);
+        add(right,center("flowly  ·  2.6",14,muted,450),24);
         add(right,center("devoped by merwleem :P",14,muted,450),5);
     }
     private void deleteHistory(History.Entry e){
@@ -1415,7 +1415,7 @@ public final class MainActivity extends Activity implements Session.Ui {
                 title("Запрос экрана","Устанавливаем соединение с «"+s.peer+"»…",Art.TV);
                 add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),16);return;
             }
-            title(s.joined?"Подключено":"Приглашаем «"+s.peer+"»",s.joined?"Откройте «Перелив» на принимающем устройстве.":"На втором устройстве должно быть включено ожидание в одной сети Wi-Fi.",Art.CAST);
+            title(s.joined?"Подключено":"Приглашаем «"+s.peer+"»",s.joined?"Откройте «flowly» на принимающем устройстве.":"На втором устройстве должно быть включено ожидание в одной сети Wi-Fi.",Art.CAST);
             add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),16);return;
         }
         title("Код подключения","На втором устройстве выберите «Смотреть экран» и введите этот код.",Art.CAST);
@@ -1501,7 +1501,7 @@ public final class MainActivity extends Activity implements Session.Ui {
                 requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},83);
                 return;
             }
-            sheet("Передавать звук приложений?","Android запросит разрешение на запись звука. «Перелив» передаёт только воспроизведение медиа и игр, которым разрешён захват. Микрофон не используется.",(dlg,col)->{
+            sheet("Передавать звук приложений?","Android запросит разрешение на запись звука. «flowly» передаёт только воспроизведение медиа и игр, которым разрешён захват. Микрофон не используется.",(dlg,col)->{
                 add(col,button("Продолжить",Art.SOUND,primary,onPrimary,()->{
                     dlg.dismiss();
                     if(Session.active!=s||s.closed||s.phase!=ASK)return;
@@ -1641,7 +1641,7 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
     private void guide(){
         scaffold(false,false);
-        title("Как подключиться","Установите «Перелив» на оба устройства. Подключите их к одной сети Wi-Fi или раздайте Wi-Fi с телефона.",Art.HELP);
+        title("Как подключиться","Установите «flowly» на оба устройства. Подключите их к одной сети Wi-Fi или раздайте Wi-Fi с телефона.",Art.HELP);
         add(right,note(Art.CAST,"На устройстве, экран которого хотите передать, нажмите «Показать экран».",onTonal,tonal),wide?0:22);
         add(right,note(Art.KEYS,"На втором устройстве нажмите «Смотреть экран» и введите код. Если поиск не сработал, укажите IP с экрана кода.",ink,soft),7);
         add(right,note(Art.CHECK,"Сверьте имя, выберите «Только показ» или «Показ и управление» и разрешите захват экрана в Android.",onGreen,green),7);

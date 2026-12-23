@@ -18,7 +18,7 @@ public final class Standby extends Service {
         PendingIntent open=PendingIntent.getActivity(context,66,new Intent(context,MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         context.getSystemService(NotificationManager.class).notify(321,new Notification.Builder(context,"invite")
-            .setSmallIcon(R.drawable.ic_cast).setContentIntent(open).setContentTitle("Перелив · Проверка уведомлений")
+            .setSmallIcon(R.drawable.ic_cast).setContentIntent(open).setContentTitle("flowly · Проверка уведомлений")
             .setContentText("Здесь появится приглашение на просмотр").setTimeoutAfter(20000).setAutoCancel(true).build());
     }
     private Session pending;
@@ -34,7 +34,7 @@ public final class Standby extends Service {
         manager.createNotificationChannel(new NotificationChannel("listen","Ожидание устройств",NotificationManager.IMPORTANCE_LOW));
         manager.createNotificationChannel(new NotificationChannel("invite","Приглашения на просмотр",NotificationManager.IMPORTANCE_HIGH));
         PendingIntent stop=PendingIntent.getService(this,33,new Intent(this,Standby.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder ongoing=notice("listen","Перелив · Ожидание","Только доверенные устройства в локальной сети")
+        Notification.Builder ongoing=notice("listen","flowly · Ожидание","Только доверенные устройства в локальной сети")
             .setOngoing(true).addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Остановить",stop).build());
         if(Build.VERSION.SDK_INT>=31)ongoing.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         startForeground(SERVICE,ongoing.build());
