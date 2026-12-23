@@ -1,8 +1,8 @@
 Unicode true
 !include "LogicLib.nsh"
 !include "x64.nsh"
-Name "Перелив"
-OutFile "..\Pereliv-2.5-Windows-x64-Setup.exe"
+Name "flowly"
+OutFile "..\Pereliv-2.6-Windows-x64-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Pereliv"
 SetCompressor /SOLID zlib
@@ -35,10 +35,12 @@ ${AndIf} $0 != 2
 ${EndIf}
 SetOutPath "$INSTDIR"
 WriteUninstaller "$INSTDIR\Uninstall.exe"
-CreateShortcut "$SMPROGRAMS\Перелив.lnk" "$INSTDIR\Pereliv.exe"
-CreateShortcut "$DESKTOP\Перелив.lnk" "$INSTDIR\Pereliv.exe"
-WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayName" "Перелив"
-WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.5"
+Delete "$SMPROGRAMS\Перелив.lnk"
+Delete "$DESKTOP\Перелив.lnk"
+CreateShortcut "$SMPROGRAMS\flowly.lnk" "$INSTDIR\Pereliv.exe"
+CreateShortcut "$DESKTOP\flowly.lnk" "$INSTDIR\Pereliv.exe"
+WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayName" "flowly"
+WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.6"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayIcon" "$INSTDIR\Pereliv.exe"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 ${If} $0 == 2
@@ -60,13 +62,13 @@ ${ElseIf} $0 == 1
   Quit
 ${EndIf}
 fallback:
-MessageBox MB_YESNO "Удалить Перелив?" IDYES removeApp
+MessageBox MB_YESNO "Удалить flowly?" IDYES removeApp
 Quit
 removeApp:
 SetOutPath "$TEMP"
 SetShellVarContext current
-Delete "$SMPROGRAMS\Перелив.lnk"
-Delete "$DESKTOP\Перелив.lnk"
+Delete "$SMPROGRAMS\flowly.lnk"
+Delete "$DESKTOP\flowly.lnk"
 DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv"
 Delete "$INSTDIR\Pereliv.exe"
 Delete "$INSTDIR\ffmpeg.exe"
