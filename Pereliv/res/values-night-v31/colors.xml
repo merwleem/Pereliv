@@ -1,4 +1,4 @@
 <resources>
-    <color name="startup">#040961</color>
+    <color name="startup">@android:color/system_neutral1_900</color>
     <color name="ink">@android:color/system_accent1_200</color>
 </resources>
