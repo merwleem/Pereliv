@@ -6,72 +6,28 @@ on:
 permissions:
   contents: read
 jobs:
-  source:
+  packages:
     if: github.repository == 'merwleem/flowly' && github.actor == 'merwleem'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    outputs:
-      revision: ${{ steps.source.outputs.revision }}
-    steps:
-      - uses: actions/checkout@v5
-      - id: source
-        name: Publish the approved Android and Windows changes
-        run: |
-          if [ -f flowly-2.11.patch ]; then
-            echo '59e971e5b4ddaa58cab6cc6aab12a70ab2d179395364b3a5db383d731b2c9727  flowly-2.11.patch' | sha256sum -c -
-            git apply --index --whitespace=nowarn flowly-2.11.patch
-            git rm flowly-2.11.patch
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git commit -m 'flowly 2.11 · Доверенные устройства, драйвер и лицензии' -m 'Co-authored-by: Codex <codex@openai.com>'
-            git push origin HEAD:main
-          fi
-          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-  packages:
-    needs: source
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [android, windows]
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ needs.source.outputs.revision }}
           persist-credentials: false
-      - name: Select JDK 21
+      - name: Build Windows x64 with local driver and license texts
         run: |
-          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
-      - name: Build unsigned Android package for offline signing
-        if: matrix.platform == 'android'
-        run: |
-          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -f "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
-          fi
-          bash flowly-android/build.sh
-          mv flowly-android/out/flowly-2.11-unsigned.apk .
-          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" .
-          sha256sum apksigner.jar flowly-2.11-unsigned.apk
-      - name: Package Windows x64
-        if: matrix.platform == 'windows'
-        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
           sudo apt-get update -qq
           sudo apt-get install -y nsis imagemagick gcc-mingw-w64-x86-64 mingw-w64-common
           bash flowly-windows/build.sh
       - uses: actions/upload-artifact@v6
         with:
-          name: flowly-${{ matrix.platform }}
+          name: flowly-windows
           if-no-files-found: error
-          path: |
-            flowly-2.11-unsigned.apk
-            apksigner.jar
-            flowly-2.11-Windows-x64-Setup.exe
+          path: flowly-2.11-Windows-x64-Setup.exe
   publish:
-    needs: [source, packages]
+    needs: packages
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -82,7 +38,7 @@ jobs:
       - name: Prepare release draft with Windows installer
         env:
           GH_TOKEN: ${{ github.token }}
-          REV: ${{ needs.source.outputs.revision }}
+          REV: ${{ github.sha }}
         run: |
           gh release create v2.11 flowly-2.11-Windows-x64-Setup.exe --repo merwleem/flowly --target "$REV" --draft --title 'flowly 2.11 · Доверенные устройства' --notes 'При повторном подключении flowly узнаёт сохранённую пару. Выберите устройство рядом или в списке доверенных. Запрашивать и показывать экран можно без повторного кода. Разрешение Android на захват экрана остаётся.
 
