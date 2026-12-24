@@ -4,7 +4,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p win/{dist,classes}
 get_dependency(){
- if [ ! -f "win/$2" ]; then echo "Downloading $2"; curl -fLsS --retry 5 --retry-delay 4 "$1" -o "win/$2.part"; mv "win/$2.part" "win/$2"; fi
+ if [ -f "win/$2" ]; then return; fi
+ echo "Downloading $2"
+ if [[ "$1" == "$maven/"* ]]; then
+   # Identical Maven Central artifacts. Check every digest before unpacking or loading anything.
+   curl -fLsS --retry 1 "$1" -o "win/$2.part" ||
+     curl -fLsS --retry 3 "https://maven-central.storage-download.googleapis.com/maven2/${1#$maven/}" -o "win/$2.part"
+ else
+   curl -fLsS --retry 4 --retry-delay 4 "$1" -o "win/$2.part"
+ fi
+ mv "win/$2.part" "win/$2"
 }
 maven=https://repo.maven.apache.org/maven2
 get_dependency "$maven/org/bouncycastle/bcprov-jdk18on/1.84/bcprov-jdk18on-1.84.jar" dist/bc.jar
