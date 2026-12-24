@@ -1,4 +1,4 @@
-package ru.pereliv.flow;
+package ru.merwleem.flowly;
 
 import android.app.*;
 import android.content.*;

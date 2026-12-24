@@ -1,4 +1,4 @@
-package ru.pereliv.flow;
+package ru.merwleem.flowly;
 
 import android.content.*;
 import android.os.*;
@@ -22,12 +22,55 @@ final class Trusted {
     static boolean monitor(Context c,String key){
         return !key.isEmpty()&&!name(c,key).isEmpty()&&store(c).getBoolean("monitor."+key,false);
     }
-    static void remember(Session s){
-        store(s.app).edit().putString("name."+s.pairKey,s.peer)
-            .putString("ip."+s.pairKey,s.socket.getInetAddress().getHostAddress()).apply();
+    static synchronized String id(Context c){
+        SharedPreferences p=store(c);
+        String id=p.getString("installation","");
+        if(id.isEmpty()){id=Near.token();p.edit().putString("installation",id).apply();}
+        return id;
     }
-    static void forget(Context c,String key){
-        store(c).edit().remove("name."+key).remove("ip."+key).remove("last."+key).remove("monitor."+key).apply();
+    static Map<String,String> identities(Context c){
+        Map<String,String> result=new HashMap<>();
+        for(String k:keys(c))result.put(k,store(c).getString("id."+k,""));
+        return result;
+    }
+    static String nearby(Context c,Near.Peer peer){
+        for(Map.Entry<String,String> e:identities(c).entrySet())
+            if(Near.pointsTo(peer.beacon,e.getValue()))return e.getKey();
+        return "";
+    }
+    static void remove(SharedPreferences.Editor ed,String key){
+        ed.remove("name."+key).remove("ip."+key).remove("last."+key).remove("monitor."+key)
+          .remove("id."+key).remove("kind."+key);
+    }
+    static synchronized void remember(Session s){
+        Link link=s.link;
+        if(link==null||s.pairKey.isEmpty())return;
+        String keep=s.pairKey;
+        SharedPreferences p=store(s.app);
+        boolean existing=link.matches.contains(keep);
+        if(existing&&name(s.app,keep).isEmpty())return; // concurrent revocation
+        SharedPreferences.Editor ed=p.edit();
+        boolean monitor=monitor(s.app,keep);
+        long last=p.getLong("last."+keep,0);
+        for(Map.Entry<String,String> row:identities(s.app).entrySet()){
+            String old=row.getKey();
+            if(keep.equals(old))continue;
+            if(link.matches.contains(old)){
+                monitor|=monitor(s.app,old);
+                last=Math.max(last,p.getLong("last."+old,0));
+                remove(ed,old);
+            }else if(!existing&&!link.peerId.isEmpty()&&link.peerId.equals(row.getValue())){
+                // Explicit re-pair. Do not copy permissions from an unverified record.
+                remove(ed,old);
+            }
+        }
+        if(!link.peerId.isEmpty())ed.putString("id."+keep,link.peerId);
+        ed.putString("name."+keep,s.peer).putString("kind."+keep,link.peerType)
+          .putString("ip."+keep,s.peerAddress).putBoolean("monitor."+keep,monitor)
+          .putLong("last."+keep,last).apply();
+    }
+    static synchronized void forget(Context c,String key){
+        SharedPreferences.Editor ed=store(c).edit();remove(ed,key);ed.apply();
         Session s=Session.active;
         if(s!=null&&key.equals(s.trusted)&&!s.closed)s.dismiss();
         if(keys(c).isEmpty())c.stopService(new Intent(c,Standby.class));
@@ -45,6 +88,7 @@ final class Trusted {
     }
     private static Set<InetAddress> destinations(Session s)throws IOException{
             Set<InetAddress> targets=new LinkedHashSet<>();
+            if(!s.route.isEmpty())try{targets.add(Lan.parse(s.route));}catch(Exception ignored){}
             try{targets.add(Lan.parse(store(s.app).getString("ip."+s.trusted,"")));}catch(Exception ignored){}
             for(InterfaceAddress iface:Lan.adapters())if(iface.getBroadcast()!=null)targets.add(iface.getBroadcast());
             targets.add(InetAddress.getByName("255.255.255.255"));

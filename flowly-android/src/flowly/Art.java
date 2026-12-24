@@ -1,4 +1,4 @@
-package ru.pereliv.flow;
+package ru.merwleem.flowly;
 
 import android.animation.ValueAnimator;
 import android.content.Context;

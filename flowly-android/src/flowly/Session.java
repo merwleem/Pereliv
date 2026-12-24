@@ -1,4 +1,4 @@
-package ru.pereliv.flow;
+package ru.merwleem.flowly;
 
 import android.content.Context;
 import android.os.*;
@@ -51,11 +51,14 @@ final class Session {
     private String password()throws Exception{
         return trusted.isEmpty()?pin:Trusted.password(trusted,nonce);
     }
+    String peerAddress="",route="";
     private void pairing(Link ch)throws Exception{
-        if(!ch.remembers||!trusted.isEmpty())return;
-        byte[] mine=new byte[16],theirs=new byte[16];Lan.rng.nextBytes(mine);
-        ch.out.write(mine);ch.out.flush();ch.in.readFully(theirs);
-        pairKey=Trusted.encode(java.nio.ByteBuffer.allocate(32).put(host?mine:theirs).put(host?theirs:mine).array());
+        if(!ch.remembers)return;
+        pairKey=ch.screenKey(host,Trusted.id(app),Trusted.identities(app),trusted);
+    }
+    private void refreshPair(){
+        peerAddress=socket.getInetAddress().getHostAddress();
+        if(link.matches.contains(pairKey))Trusted.remember(this);
     }
     volatile int quality,width,height;
     volatile int rateIndex,encoderFps;
@@ -326,7 +329,7 @@ final class Session {
                     link=ch;peer=other;
                     if(!ch.controlsSupported)sendAudio=false;
                     ch.signal(Link.WAIT);
-                    authenticated=true;
+                    authenticated=true;refreshPair();
                 }catch(Exception ex){
                     Lan.close(attempt);
                     if(closed)return;
@@ -384,7 +387,7 @@ final class Session {
             List<InetAddress> addresses;
             if(reverse){
                 try{addresses=Collections.singletonList(Trusted.request(this));}
-                catch(Exception e){fail("Нет ответа. Обновите оба устройства до 2.0 и включите ожидание на другом устройстве.");return;}
+                catch(Exception e){fail("Нет ответа. Включите ожидание на другом устройстве. Если там удалили привязку, подключитесь заново по коду.");return;}
             }else if(manual.isEmpty()){
                 discovery=new DatagramSocket();
                 try{addresses=Lan.search(discovery);}finally{Lan.close(discovery);}
@@ -417,7 +420,7 @@ final class Session {
                     if(ch.in.readUnsignedByte()!=Link.WAIT)throw new IOException("No request");
                     peer=other;
                     link=ch;
-                    authenticated=true;
+                    authenticated=true;refreshPair();
                     break;
                 }catch(Exception ex){
                     Lan.close(attempt);

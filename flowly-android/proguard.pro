@@ -1,5 +1,5 @@
--keep class ru.pereliv.flow.MainActivity { *; }
--keep class ru.pereliv.flow.ScreenService { *; }
+-keep class ru.merwleem.flowly.MainActivity { *; }
+-keep class ru.merwleem.flowly.ScreenService { *; }
 -dontobfuscate
 -dontoptimize
 -dontwarn org.bouncycastle.**
@@ -15,10 +15,10 @@
 -dontwarn java.nio.file.**
 -dontwarn java.lang.invoke.**
 -dontwarn javax.net.**
--keep class ru.pereliv.flow.TouchService { *; }
+-keep class ru.merwleem.flowly.TouchService { *; }
 -dontwarn androidx.annotation.**
 
--keep class ru.pereliv.flow.Inbox { *; }
--keep class ru.pereliv.flow.Standby { *; }
--keep class ru.pereliv.flow.MonitorActivity { *; }
--keep class ru.pereliv.flow.ViewerService { *; }
+-keep class ru.merwleem.flowly.Inbox { *; }
+-keep class ru.merwleem.flowly.Standby { *; }
+-keep class ru.merwleem.flowly.MonitorActivity { *; }
+-keep class ru.merwleem.flowly.ViewerService { *; }

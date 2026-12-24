@@ -1,4 +1,4 @@
-package ru.pereliv.flow;
+package ru.merwleem.flowly;
 
 import android.content.Context;
 import android.net.wifi.WifiManager;

@@ -69,7 +69,7 @@ final class Flow {
                 check(!closed);close(udp);close(server);
                 link.tls.setSoTimeout(150000);
                 if(files){transfer();stop("Файл передан");return;}
-                if(trusted==null&&link.remembers)pair=Net.pair(link,host,peer);
+                if(link.remembers)pair=Net.pair(link,host,peer,trusted);
                 if(host){
                     if(trusted!=null)check(link.in.readUnsignedByte()==Link.WAIT);
                     link.signal(Link.WAIT);

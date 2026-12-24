@@ -1,4 +1,4 @@
-package ru.pereliv.flow;
+package ru.merwleem.flowly;
 
 /** Desired cap and measured throughput are different on static or busy screens. */
 final class FrameRate {

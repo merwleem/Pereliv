@@ -1,4 +1,4 @@
-package ru.pereliv.flow;
+package ru.merwleem.flowly;
 import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -7,25 +7,35 @@ import java.nio.charset.StandardCharsets;
 final class Near implements AutoCloseable {
     static final int PORT=42796;
     static final class Peer {
-        final String ip,name,kind;
+        final String ip,name,kind,beacon;
         long seen;
-        Peer(String i,String n,String k){ip=i;name=n;kind=k;seen=System.nanoTime();}
+        Peer(String i,String n,String k,String b){beacon=b;ip=i;name=n;kind=k;seen=System.nanoTime();}
     }
     interface Events {void changed();void invite(Peer p,String token);}
     final Map<String,Peer> peers=new ConcurrentHashMap<>();
-    final String id=token(),kind,name;
+    final String id,kind,name;
     final Events events;
     volatile DatagramSocket socket;
     volatile boolean stopped;
     static String token(){return UUID.randomUUID().toString().replace("-","");}
     static void run(Runnable task){Thread t=new Thread(task,"Nearby");t.setDaemon(true);t.start();}
-    Near(String name,String kind,Events e){this.name=name.replaceAll("[|\\p{C}]"," ").trim();this.kind=kind;events=e;run(this::listen);}
+    // Rotate LAN discovery hints daily. A matching hint is never an authentication result.
+    static String hint(String uuid,long day){
+        return UUID.nameUUIDFromBytes(("flowly-near/"+day+"/"+uuid).getBytes(StandardCharsets.UTF_8)).toString().replace("-","");
+    }
+    static long day(){return System.currentTimeMillis()/86400000L;}
+    static boolean pointsTo(String beacon,String uuid){
+        if(uuid.isEmpty())return false;
+        long day=day();
+        return beacon.equals(hint(uuid,day))||beacon.equals(hint(uuid,day-1))||beacon.equals(hint(uuid,day+1));
+    }
+    Near(String id,String name,String kind,Events e){this.id=id;this.name=name.replaceAll("[|\\p{C}]"," ").trim();this.kind=kind;events=e;run(this::listen);}
     public void close(){stopped=true;DatagramSocket s=socket;if(s!=null)s.close();}
     void send(String ip,String data){
         run(()->{for(int i=0;i<3&&!stopped;i++)try{emit(InetAddress.getByName(ip),data);Thread.sleep(260);}catch(Exception ignored){}});
     }
     void emit(InetAddress dst,String action)throws Exception{
-        byte[] b=("PL22|"+id+"|"+kind+"|"+name+"|"+action).getBytes(StandardCharsets.UTF_8);
+        byte[] b=("PL22|"+hint(id,day())+"|"+kind+"|"+name+"|"+action).getBytes(StandardCharsets.UTF_8);
         socket.send(new DatagramPacket(b,b.length,dst,PORT));
     }
     void broadcast()throws Exception{
@@ -52,11 +62,11 @@ final class Near implements AutoCloseable {
                 InetAddress a=d.getAddress();
                 if(d.getPort()!=PORT||!(a instanceof Inet4Address)||!(a.isSiteLocalAddress()||a.isLinkLocalAddress()))continue;
                 String[] x=new String(buf,0,d.getLength(),StandardCharsets.UTF_8).split("[|]",-1);
-                if(x.length!=5||!x[0].equals("PL22")||x[1].equals(id)||!x[1].matches("[a-f0-9]{32}")||!x[2].matches("pc|phone|tablet")||x[3].isEmpty()||x[3].length()>64||x[3].matches(".*[\\p{C}<>].*"))continue;
+                if(x.length!=5||!x[0].equals("PL22")||pointsTo(x[1],id)||!x[1].matches("[a-f0-9]{32}")||!x[2].matches("pc|phone|tablet")||x[3].isEmpty()||x[3].length()>64||x[3].matches(".*[\\p{C}<>].*"))continue;
                 String ip=a.getHostAddress();
-                Peer old=peers.get(ip),p=new Peer(ip,x[3],x[2]);if(old==null&&peers.size()>=32)continue;
+                Peer old=peers.get(ip),p=new Peer(ip,x[3],x[2],x[1]);if(old==null&&peers.size()>=32)continue;
                 peers.put(ip,p);
-                if(old==null||!p.name.equals(old.name)||!p.kind.equals(old.kind)){
+                if(old==null||!p.beacon.equals(old.beacon)||!p.name.equals(old.name)||!p.kind.equals(old.kind)){
                     events.changed();try{emit(a,"H");}catch(Exception ignored){}
                 }
                 if(x[4].matches("R|[a-f0-9]{32}")){

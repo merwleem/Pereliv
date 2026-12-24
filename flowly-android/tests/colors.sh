@@ -7,4 +7,4 @@ D=$(mktemp -d "$B/test.XXXXXX")
 trap 'rm -rf "$D"' EXIT
 unzip -p "$B/libs/material.aar" classes.jar > "$D/colors.jar"
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "$D/colors.jar" -d "$D" tests/PaletteCheck.java
-java -cp "$D:$D/colors.jar" ru.pereliv.flow.PaletteCheck
+java -cp "$D:$D/colors.jar" ru.merwleem.flowly.PaletteCheck

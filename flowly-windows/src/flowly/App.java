@@ -222,6 +222,7 @@ public final class App extends JFrame {
         audio.setSelected(pref.getBoolean("audio",false));
         audio.addActionListener(e->pref.putBoolean("audio",audio.isSelected()));
         discover();home(0);setVisible(true);
+        if(pref.getBoolean("listen",true)&&!Net.devices().isEmpty())startStandby();
         new Welcome(this,brand).begin();
         new javax.swing.Timer(21600000,e->{if(pref.getBoolean("updates",true)&&job==null)update(false);}).start();
     }
@@ -341,7 +342,9 @@ public final class App extends JFrame {
     }
     void remember(){
         if(job==null||job.pair==null)return;
-        try{job.pair.save();job.pair=null;remember.setVisible(false);status.setText("Сохранено. Включите доверие и на телефоне для этой пары.");}
+        try{job.pair.save();job.pair=null;remember.setVisible(false);
+            status.setText("Сохранено. Включите доверие и на втором устройстве.");
+            if(!listening&&pref.getBoolean("listen",true))startStandby();}
         catch(Exception e){status.setText("Не удалось сохранить устройство");}
     }
     <T>T dialog(Flow f,Callable<T> action)throws Exception{
@@ -374,12 +377,13 @@ public final class App extends JFrame {
         add(page,button(listening?"Прекратить ожидание":"Ждать приглашения",listening?LIME:SOFT,INK,this::standby),16);
         add(page,label("Ожидание работает, пока приложение открыто. Для показа ПК потребуется ваше согласие.",14,FAINT),8);
         for(Device d:Net.devices()){
-            add(page,deviceLabel(d.name(),pref.get("kind."+d.name(),Near.guess(d.name()))),20);
+            add(page,deviceLabel(d.name()+(d.id().isEmpty()?"  ·  Старая привязка":""),d.kind().isEmpty()?pref.get("kind."+d.name(),Near.guess(d.name())):d.kind()),20);
             JPanel buttons=row();
             buttons.add(button("Показать мой экран",PURPLE,onPrimary,()->begin(new Flow(this,true,false,null,"","",d,null,null))));
             buttons.add(button("Запросить экран",SOFT,INK,()->begin(new Flow(this,false,false,null,"","",d,null,null))));
             buttons.add(button("Забыть",RED,INK,()->{
-                try{Files.deleteIfExists(d.file());home(2);}catch(Exception e){status.setText("Ошибка удаления");}
+                try{synchronized(Net.class){Files.deleteIfExists(d.file());}
+                    if(Net.devices().isEmpty()){listening=false;close(listener);}home(2);}catch(Exception e){status.setText("Ошибка удаления");}
             }));
             add(page,buttons,4);
         }
@@ -491,9 +495,10 @@ public final class App extends JFrame {
         add(b,check("fast","Минимальная задержка видео",true,()->{}),6);
         add(b,check("full","Открывать на весь экран",false,()->{}),6);
         add(b,label("Второй монитор",20,INK),18);
-        add(b,label("Установите драйвер один раз. В Windows",14,FAINT),8);
+        add(b,label("Драйвер уже в комплекте. В Windows",14,FAINT),8);
         add(b,label("выберите «Расширить» для дисплея VDD.",14,FAINT),2);
-        add(b,button("Virtual Display Driver ↗",SOFT,INK,()->{
+        add(b,button("Установить драйвер",PURPLE,onPrimary,()->Driver.offer(this)),10);
+        add(b,button("Сайт Virtual Display Driver ↗",SOFT,INK,()->{
             try{Desktop.getDesktop().browse(URI.create("https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/latest"));}
             catch(Exception e){status.setText("Откройте github.com/VirtualDrivers/Virtual-Display-Driver");}
         }),10);
@@ -514,9 +519,11 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.10",20,INK),17);
+        add(b,label("Обновления · 2.11",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
+        add(b,label("О программе",20,INK),18);
+        add(b,button("Лицензии и сертификаты",SOFT,INK,()->About.show(this)),10);
     }
     volatile Near near;
     JPanel nearList;
@@ -524,7 +531,7 @@ public final class App extends JFrame {
     void discover(){
         if(near!=null)near.close();near=null;
         if(!pref.getBoolean("near",true))return;
-        near=new Near(Net.name,"pc",new Near.Events(){
+        near=new Near(Net.id(),Net.name,"pc",new Near.Events(){
             public void changed(){SwingUtilities.invokeLater(()->renderNear());}
             public void invite(Near.Peer p,String key){SwingUtilities.invokeLater(()->{
                 if(near==null||job!=null||asking)return;
@@ -576,8 +583,24 @@ public final class App extends JFrame {
     void renderNear(){
         if(nearList==null||near==null)return;
         nearList.removeAll();
-        if(near.peers.isEmpty())add(nearList,label("Ищем устройства в Wi-Fi…",14,FAINT),6);
+        var saved=Net.devices();
+        Set<String> shown=new HashSet<>();
         for(Near.Peer p:near.peers.values()){
+            if(!shown.add(p.beacon))continue;
+            Device known=Net.nearby(p,saved);
+            if(known!=null){
+                if(tab==2)continue;
+                JButton entry=button(known.name()+"  ·  Без кода",SOFT,INK,()->{
+                    if(!Files.exists(known.file())){renderNear();return;}
+                    int choice=JOptionPane.showOptionDialog(this,deviceLabel(known.name()+"   ·   "+p.ip,known.kind()),
+                        "Доверенное устройство",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,
+                        new String[]{"Показать мой экран","Запросить экран","Отмена"},null);
+                    if(choice==0||choice==1)begin(new Flow(this,choice==0,false,null,"","",known,null,null));
+                });
+                entry.setIcon(deviceLabel("",known.kind()).getIcon());entry.setIconTextGap(10);
+                entry.setHorizontalAlignment(SwingConstants.LEFT);entry.setToolTipText(p.ip);
+                add(nearList,entry,4);continue;
+            }
             pref.put("kind."+p.name,p.kind);
             JButton item=button(p.name,SOFT,INK,()->{
                 int action=JOptionPane.showOptionDialog(this,deviceLabel(p.name+"   ·   "+p.ip,p.kind),"Подключение",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Показать мой экран","Запросить экран","Отмена"},null);
@@ -586,6 +609,7 @@ public final class App extends JFrame {
             item.setIcon(deviceLabel("",p.kind).getIcon());item.setIconTextGap(10);item.setHorizontalAlignment(SwingConstants.LEFT);item.setToolTipText(p.ip);
             add(nearList,item,4);
         }
+        if(nearList.getComponentCount()==0)add(nearList,label(shown.isEmpty()?"Ищем устройства в Wi-Fi…":"Знакомые устройства в списке ниже.",14,FAINT),6);
         nearList.revalidate();nearList.repaint();
     }
     void update(boolean manual){
@@ -610,9 +634,14 @@ public final class App extends JFrame {
         });
     }
     void standby(){
-        if(listening){listening=false;close(listener);home(2);return;}
+        pref.putBoolean("listen",!listening);
+        if(listening){listening=false;close(listener);}else startStandby();
+        home(2);
+    }
+    void startStandby(){
+        if(listening)return;
         try{listener=new DatagramSocket(TRUST);}catch(IOException e){status.setText("Порт ожидания недоступен");return;}
-        DatagramSocket sock=listener;listening=true;home(2);
+        DatagramSocket sock=listener;listening=true;
         work(()->{
             try{
                 while(!sock.isClosed()){

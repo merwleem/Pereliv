@@ -1,4 +1,4 @@
-package ru.pereliv.flow;
+package ru.merwleem.flowly;
 
 import android.Manifest;
 import android.app.*;
@@ -16,7 +16,7 @@ import android.view.animation.*;
 import android.view.inputmethod.*;
 import android.widget.*;
 import java.util.Locale;
-import static ru.pereliv.flow.Session.Phase.*;
+import static ru.merwleem.flowly.Session.Phase.*;
 
 public final class MainActivity extends Activity implements Session.Ui {
     private static final int MATCH=-1, WRAP=-2, CAPTURE=51;
@@ -141,7 +141,11 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(page==SETTINGS||(Session.active!=null&&Session.active.phase==ASK))redraw();
     }
     @Override protected void onResume(){
-        super.onResume();resumed=true;if(near==null)discover();renderNear();if(prefs.getBoolean("updates",true)&&System.currentTimeMillis()-prefs.getLong("updateTime",0)>21600000L)update(false);unlockViewer();
+        super.onResume();resumed=true;
+        if(Standby.running==null&&Trusted.store(this).getBoolean("listen",true)&&!Trusted.keys(this).isEmpty()
+            &&(Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)
+            &&ViewerService.blocked(this)==null)startWaiting();
+        if(near==null)discover();renderNear();if(prefs.getBoolean("updates",true)&&System.currentTimeMillis()-prefs.getLong("updateTime",0)>21600000L)update(false);unlockViewer();
         Session active=Session.active;
         if(active!=null&&active.monitor){redraw();return;}
         if(active!=null&&!active.host&&(active.phase==WATCH||active.phase==PENDING))ViewerService.keep(active);
@@ -1032,6 +1036,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         if("".equals(blocked)||"invite".equals(blocked)){
             toast("Разрешите уведомления о приглашениях");ViewerService.settings(this,blocked);return;
         }
+        Trusted.store(this).edit().putBoolean("listen",true).apply();
         try{startForegroundService(new Intent(this,Standby.class));}
         catch(RuntimeException e){toast("Android не разрешил запуск ожидания");}
     }
@@ -1090,7 +1095,9 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(Session.active!=null||Trusted.name(this,key).isEmpty())return;
         page=HOME;
         notifyViewer();
-        new Session(this,showMine,"","",quality).invite(key);
+        Session s=new Session(this,showMine,"","",quality);
+        if(near!=null)for(Near.Peer p:near.peers.values())if(key.equals(Trusted.nearby(this,p))){s.route=p.ip;break;}
+        s.invite(key);
         if(!showMine)ViewerService.keep(Session.active);
     }
     private void devices(){
@@ -1100,14 +1107,14 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(!keys.isEmpty()){
             boolean enabled=Standby.running!=null;
             add(left,toggle(Art.WIFI,"Ждать приглашения","Принимать запросы по Wi-Fi в фоне. На заблокированном экране появится уведомление.",enabled,()->{
-                if(enabled)stopService(new Intent(this,Standby.class));else startWaiting();
+                if(enabled){Trusted.store(this).edit().putBoolean("listen",false).apply();stopService(new Intent(this,Standby.class));}else startWaiting();
             }),16);
             notifications(left);
             section(right,"Мои устройства",wide?0:20);
             for(String key:keys){
                 String name=Trusted.name(this,key);
                 LinearLayout item=row();
-                icon(item,deviceIcon(prefs.getString("kind."+name,Near.guess(name))),primary,24);space(item,10);
+                icon(item,deviceIcon(Trusted.store(this).getString("kind."+key,prefs.getString("kind."+name,Near.guess(name)))),primary,24);space(item,10);
                 TextView device=text(name,19,ink,650);
                 device.setMaxLines(2);device.setEllipsize(TextUtils.TruncateAt.END);
                 item.addView(device,flex());
@@ -1131,8 +1138,15 @@ public final class MainActivity extends Activity implements Session.Ui {
     private void trustButton(Session s){
         if(s.pairKey.isEmpty()||!s.trusted.isEmpty())return;
         boolean known=!Trusted.name(this,s.pairKey).isEmpty();
+        if(known&&s.link!=null&&s.link.matches.contains(s.pairKey)){
+            add(right,note(Art.LOCK,"Доверенное устройство · "+s.peer,onTonal,tonal),10);return;
+        }
         add(right,toggle(Art.TV,"Доверять «"+s.peer+"»",known?"Устройство сохранено. Включите доверие и на втором устройстве.":"Быстрый показ в одной сети. Включите на обоих устройствах.",known,()->{
-            if(known)Trusted.forget(this,s.pairKey);else Trusted.remember(s);
+            if(known)Trusted.forget(this,s.pairKey);
+            else{
+                Trusted.remember(s);
+                if(Standby.running==null&&Trusted.store(this).getBoolean("listen",true))startWaiting();
+            }
             redraw();
         }),10);
     }
@@ -1294,7 +1308,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             android.net.wifi.WifiManager wifi=getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
             nearbyLock=wifi.createMulticastLock("Pereliv:near");nearbyLock.setReferenceCounted(false);nearbyLock.acquire();
         }catch(Exception ignored){}
-        near=new Near(Session.device(this),getResources().getConfiguration().smallestScreenWidthDp>=600?"tablet":"phone",new Near.Events(){
+        near=new Near(Trusted.id(this),Session.device(this),getResources().getConfiguration().smallestScreenWidthDp>=600?"tablet":"phone",new Near.Events(){
             public void changed(){handler.post(()->renderNear());}
             public void invite(Near.Peer p,String key){handler.post(()->{
                 if(!resumed||near==null||askingNear||Session.active!=null||(page!=HOME&&page!=DEVICES))return;
@@ -1325,14 +1339,27 @@ public final class MainActivity extends Activity implements Session.Ui {
     void renderNear(){
         if(nearbyList==null||near==null||Session.active!=null||(page!=HOME&&page!=DEVICES))return;
         nearbyList.removeAllViews();
-        if(near.peers.isEmpty())add(nearbyList,text("Ищем устройства в Wi-Fi…",14,muted,450),5);
+        java.util.Set<String> shown=new java.util.HashSet<>();
         for(Near.Peer p:near.peers.values()){
             
+            if(!shown.add(p.beacon))continue;
+            String saved=Trusted.nearby(this,p);
+            if(!saved.isEmpty()){
+                if(page==DEVICES)continue;
+                String name=Trusted.name(this,saved);
+                add(nearbyList,option(deviceIcon(p.kind),name,"Доверенное устройство · "+p.ip,true,true,()->sheet(name,"Подключение без кода",(dlg,col)->{
+                    add(col,button("Показать мой экран",Art.CAST,primary,onPrimary,()->{dlg.dismiss();trustedAction(saved,true);}),12);
+                    add(col,button("Запросить экран",Art.SCREEN,tonal,onTonal,()->{dlg.dismiss();trustedAction(saved,false);}),6);
+                    add(col,button("Привязать заново по коду",Art.KEYS,soft,ink,()->{dlg.dismiss();entry();}),8);
+                })),5);
+                continue;
+            }
             add(nearbyList,option(deviceIcon(p.kind),p.name,p.ip,true,true,()->sheet(p.name,p.ip,(dlg,col)->{
                 add(col,button("Показать мой экран",Art.CAST,primary,onPrimary,()->{dlg.dismiss();connectNear(p,true,"");}),12);
                 add(col,button("Запросить экран",Art.SCREEN,soft,ink,()->{dlg.dismiss();if(near!=null){near.send(p.ip,"R");toast("Запрос отправлен");}}),6);
             })),5);
         }
+        if(nearbyList.getChildCount()==0)add(nearbyList,text(shown.isEmpty()?"Ищем устройства в Wi-Fi…":"Знакомые устройства в списке ниже.",14,muted,450),5);
     }
     private void updatePrompt(String title,String message,String action,int icon,String cancel,Runnable run){
         sheet(title,message,(dialog,content)->{
@@ -1464,7 +1491,9 @@ public final class MainActivity extends Activity implements Session.Ui {
         boolean autoUpdate=prefs.getBoolean("updates",true);
         add(right,toggle(Art.DOWN,"Автообновления","Скачивать новые версии с GitHub",autoUpdate,()->{prefs.edit().putBoolean("updates",!autoUpdate).apply();redraw();}),12);
         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
-        add(right,center("flowly  ·  2.10",14,muted,450),24);
+        section(right,"О программе",20);
+        add(right,option(Art.INFO,"О flowly","Версия, лицензии и сертификат",true,true,this::about),8);
+        add(right,center("flowly  ·  2.11",14,muted,450),24);
         TextView credit=center("developed by merwleem :P",14,primary,500);
         credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
         credit.setMinHeight(d(48));
@@ -1474,6 +1503,60 @@ public final class MainActivity extends Activity implements Session.Ui {
             catch(android.content.ActivityNotFoundException missing){toast("Не найден Telegram или браузер");}
         });
         add(right,credit,5);
+    }
+    private void showDocument(String heading,String body){
+        sheet(heading,"",(dialog,col)->{
+            TextView detail=text(body,14,ink,400);
+            detail.setTextIsSelectable(true);detail.setLineSpacing(d(3),1f);
+            add(col,detail,14);
+            add(col,button("Закрыть",Art.CLOSE,soft,ink,dialog::dismiss),12);
+        });
+    }
+    private void license(String heading,String... files){
+        StringBuilder full=new StringBuilder();
+        try{
+            for(String file:files){
+                try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open(file),"UTF-8"))){
+                    String line;
+                    while((line=reader.readLine())!=null)full.append(line).append('\n');
+                }
+                full.append('\n');
+            }
+            showDocument(heading,full.toString().trim());
+        }catch(java.io.IOException e){toast("Не удалось открыть документ");}
+    }
+    private void certificate(){
+        try{
+            byte[] raw=getPackageManager().getPackageInfo(getPackageName(),PackageManager.GET_SIGNATURES).signatures[0].toByteArray();
+            java.security.cert.X509Certificate cert=(java.security.cert.X509Certificate)
+                java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(new java.io.ByteArrayInputStream(raw));
+            StringBuilder fp=new StringBuilder();
+            for(byte b:java.security.MessageDigest.getInstance("SHA-256").digest(raw)){
+                if(fp.length()!=0)fp.append(':');fp.append(String.format(Locale.ROOT,"%02X",b&255));
+            }
+            java.text.DateFormat fmt=java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM);
+            showDocument("Сертификат APK",getPackageName()+"\n\nВладелец\n"+cert.getSubjectX500Principal().getName()
+              +"\n\nИздатель\n"+cert.getIssuerX500Principal().getName()+"\n\nСрок действия\n"+fmt.format(cert.getNotBefore())+" — "+fmt.format(cert.getNotAfter())
+              +"\n\nСерийный номер\n"+cert.getSerialNumber().toString(16)+"\n\nАлгоритм\n"+cert.getSigAlgName()+"\n\nSHA-256\n"+fp);
+        }catch(Exception e){toast("Не удалось прочитать сертификат приложения");}
+    }
+    private void about(){
+        sheet("О программе","flowly 2.11  ·  Android\nРазработчик — merwleem",(dlg,col)->{
+            add(col,button("Сертификат APK",Art.LOCK,primary,onPrimary,this::certificate),18);
+            section(col,"Лицензии и уведомления",20);
+            add(col,option(Art.PALETTE,"Material Components 1.13.0","Color Utilities · Apache 2.0",true,false,
+                ()->license("Material Components","Material-NOTICE.txt","Material-LICENSE.txt")),8);
+            add(col,option(Art.KEYS,"ZXing 3.5.3","Apache 2.0",false,false,
+                ()->license("ZXing","ZXing-NOTICE.txt","ZXing-LICENSE.txt")),4);
+            add(col,option(Art.LOCK,"Bouncy Castle 1.84","Лицензия Bouncy Castle",false,true,
+                ()->license("Bouncy Castle","BouncyCastle-LICENSE.txt")),4);
+            section(col,"Подключения",16);
+            add(col,text("Идентификатор установки и доверенные пары хранятся на устройстве. В локальной сети видны имя, тип и временная метка устройства. Код и ключи доверия в объявлениях не передаются.",14,muted,400),6);
+            add(col,button("Открыть GitHub",Art.LINK,tonal,onTonal,()->{
+                try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/merwleem/flowly")));}
+                catch(Exception e){toast("Не найден браузер");}
+            }),14);
+        });
     }
     private void deleteHistory(History.Entry e){
         sheet(e==null?"Очистить историю?":"Удалить запись?",
@@ -1832,7 +1915,8 @@ public final class MainActivity extends Activity implements Session.Ui {
         title(normal?"Показ завершён":"Нет подключения",s.result,normal?Art.CHECK:Art.INFO);
         if(normal)trustButton(s);
         if(normal)add(right,note(Art.TV,s.peer+"  ·  "+time((s.finishedAt-s.liveAt)/1000),onTonal,tonal),wide?0:24);
-        if(s.nearby())add(right,button("Устройства рядом",Art.WIFI,primary,onPrimary,()->{
+        if(!s.trusted.isEmpty())add(right,button("Мои устройства",Art.TV,primary,onPrimary,()->{s.dismiss();go(DEVICES);}),wide&&!normal?0:24);
+        else if(s.nearby())add(right,button("Устройства рядом",Art.WIFI,primary,onPrimary,()->{
             s.dismiss();go(DEVICES);
         }),wide&&!normal?0:24);
         else add(right,button(s.host?"Создать новый код":"Ввести код ещё раз",Art.REFRESH,primary,onPrimary,s.host?this::send:this::entry),wide&&!normal?0:24);

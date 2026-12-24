@@ -58,13 +58,28 @@ final class Net {
             }
         }catch(IOException ignored){}
     }
-    record Device(String name,String ip,byte[] key,Path file){
+    static synchronized String id(){
+        String uuid=App.pref.get("installation","");
+        if(uuid.isEmpty()){uuid=Near.token();App.pref.put("installation",uuid);}
+        return uuid;
+    }
+    record Device(String name,String ip,byte[] key,Path file,String id,String kind){
         public String toString(){return name;}
+        String encoded(){return Base64.getUrlEncoder().withoutPadding().encodeToString(key);}
+        Device at(String address){return new Device(name,address,key,file,id,kind);}
         void save()throws Exception{
-            Files.createDirectories(folder);
-            ByteArrayOutputStream buf=new ByteArrayOutputStream();
-            DataOutputStream d=new DataOutputStream(buf);d.writeUTF(name);d.writeUTF(ip);d.write(key);
-            Files.write(file,Crypt32Util.cryptProtectData(buf.toByteArray()));
+            synchronized(Net.class){
+                Files.createDirectories(folder);
+                ByteArrayOutputStream buf=new ByteArrayOutputStream();
+                try(DataOutputStream d=new DataOutputStream(buf)){
+                    d.writeUTF(name);d.writeUTF(ip);d.write(key);d.writeUTF(id);d.writeUTF(kind);
+                }
+                Path temp=Files.createTempFile(folder,"flowly-",".tmp");
+                try{
+                    Files.write(temp,Crypt32Util.cryptProtectData(buf.toByteArray()));
+                    Files.move(temp,file,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+                }finally{Files.deleteIfExists(temp);}
+            }
         }
         byte[] tag(int use,byte[] nonce)throws Exception{
             Mac m=Mac.getInstance("HmacSHA256");m.init(new SecretKeySpec(key,"HmacSHA256"));m.update((byte)use);return m.doFinal(nonce);
@@ -72,12 +87,15 @@ final class Net {
         byte[] packet(int use,byte[] nonce)throws Exception{return ByteBuffer.allocate(60).put(nonce).put(tag(use,nonce)).array();}
         String secret(byte[] nonce)throws Exception{return Base64.getUrlEncoder().withoutPadding().encodeToString(tag(2,nonce));}
     }
-    static List<Device> devices(){
+    static synchronized List<Device> devices(){
         ArrayList<Device> r=new ArrayList<>();
         if(Files.isDirectory(folder))try(var dir=Files.newDirectoryStream(folder,"*.pair")){
             for(Path path:dir)try{
                 DataInputStream d=new DataInputStream(new ByteArrayInputStream(Crypt32Util.cryptUnprotectData(Files.readAllBytes(path))));
-                r.add(new Device(d.readUTF(),d.readUTF(),d.readNBytes(32),path));
+                String n=d.readUTF(),ip=d.readUTF();byte[] k=d.readNBytes(32);
+                if(k.length!=32)continue;
+                String id=d.available()>0?d.readUTF():"",kind=d.available()>0?d.readUTF():"";
+                r.add(new Device(n,ip,k,path,id,kind));
             }catch(Exception ignored){}
         }catch(Exception ignored){}
         return r;
@@ -86,11 +104,31 @@ final class Net {
         byte[] a=new byte[16];rng.nextBytes(a);
         return ByteBuffer.allocate(28).putInt(show?SEND:REQUEST).putLong(System.currentTimeMillis()).put(a).array();
     }
-    static Device pair(Link link,boolean host,String peer)throws Exception{
-        byte[] mine=new byte[16],theirs=new byte[16];rng.nextBytes(mine);
-        link.out.write(mine);link.out.flush();link.in.readFully(theirs);
-        byte[] shared=ByteBuffer.allocate(32).put(host?mine:theirs).put(host?theirs:mine).array();
-        return new Device(peer,link.tls.getInetAddress().getHostAddress(),shared,folder.resolve(UUID.randomUUID()+".pair"));
+    static Device nearby(Near.Peer p,List<Device> saved){
+        for(Device d:saved)if(Near.pointsTo(p.beacon,d.id))return d.at(p.ip);
+        return null;
+    }
+    static Device pair(Link link,boolean host,String peer,Device trusted)throws Exception{
+        List<Device> saved=devices();
+        Map<String,String> ids=new HashMap<>();
+        for(Device d:saved)ids.put(d.encoded(),d.id);
+        String chosen=link.screenKey(host,id(),ids,trusted==null?"":trusted.encoded());
+        if(trusted!=null&&!link.identities)return null;
+        String address=link.tls.getInetAddress().getHostAddress();
+        Device existing=null;
+        for(Device d:saved)if(d.encoded().equals(chosen)){existing=d;break;}
+        if(existing==null){
+            Path next=folder.resolve(UUID.randomUUID()+".pair");
+            // If one side forgot the pair, replacement is only saved on explicit consent.
+            if(!link.peerId.isEmpty())for(Device d:saved)if(d.id.equals(link.peerId)){next=d.file;break;}
+            return new Device(peer,address,Base64.getUrlDecoder().decode(chosen),next,link.peerId,link.peerType);
+        }
+        synchronized(Net.class){
+            if(!Files.exists(existing.file))throw new IOException("Trust revoked");
+            new Device(peer,address,existing.key,existing.file,link.peerId,link.peerType).save();
+            for(Device d:saved)if(!d.file.equals(existing.file)&&link.matches.contains(d.encoded()))Files.deleteIfExists(d.file);
+        }
+        return null;
     }
     static void close(Closeable c){if(c!=null)try{c.close();}catch(Exception ignored){}}
     static void work(Runnable r){Thread.ofPlatform().daemon().start(r);}

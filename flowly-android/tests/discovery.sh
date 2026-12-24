@@ -9,8 +9,8 @@ B=${BUILD_DIR:-"$PWD/out"}
 D=$(mktemp -d "$B/test.XXXXXX")
 trap 'rm -rf "$D"' EXIT
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -bootclasspath "$BT/core-lambda-stubs.jar:$API" -cp "$B/libs/bc.jar" -d "$D" src/flowly/{Link,Lan,Touch}.java tests/DiscoveryTest.java
-"$BT/d8" --min-api 26 --lib "$API" --output "$D/test.zip" "$D"/ru/pereliv/flow/*.class
+"$BT/d8" --min-api 26 --lib "$API" --output "$D/test.zip" "$D"/ru/merwleem/flowly/*.class
 ADB="$SDK/platform-tools/adb"
 "$ADB" push "$D/test.zip" /data/local/tmp/pereliv-discovery-test.zip
-"$ADB" shell 'CLASSPATH=/data/local/tmp/pereliv-discovery-test.zip app_process /system/bin ru.pereliv.flow.DiscoveryTest'
+"$ADB" shell 'CLASSPATH=/data/local/tmp/pereliv-discovery-test.zip app_process /system/bin ru.merwleem.flowly.DiscoveryTest'
 "$ADB" shell rm /data/local/tmp/pereliv-discovery-test.zip

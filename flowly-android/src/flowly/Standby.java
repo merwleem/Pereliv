@@ -1,4 +1,4 @@
-package ru.pereliv.flow;
+package ru.merwleem.flowly;
 
 import android.app.*;
 import android.content.*;
@@ -48,7 +48,9 @@ public final class Standby extends Service {
     }
     private void changed(){if(Session.ui instanceof MainActivity)((MainActivity)Session.ui).standbyChanged();}
     @Override public int onStartCommand(Intent intent,int flags,int id){
-        if(intent!=null&&"stop".equals(intent.getAction()))stopSelf();
+        if(intent!=null&&"stop".equals(intent.getAction())){
+            Trusted.store(this).edit().putBoolean("listen",false).apply();stopSelf();
+        }
         return START_NOT_STICKY;
     }
     private void listen(){

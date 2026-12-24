@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import static ru.pereliv.flow.App.*;
 
 public final class Setup {
-    final JFrame window=new JFrame("flowly  ·  2.10");
+    final JFrame window=new JFrame("flowly  ·  2.11");
     final JPanel root=new JPanel(new BorderLayout(0,12));
     final Path dest;
     final boolean uninstall;
@@ -20,14 +20,14 @@ public final class Setup {
         window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         window.addWindowListener(new WindowAdapter(){public void windowClosing(WindowEvent e){if(!busy)System.exit(1);}});
         window.setContentPane(root);root.setBackground(BG);pad(root,20,22);
-        window.setResizable(false);window.setSize(558,554);
+        window.setResizable(false);window.setSize(582,596);
         window.setLocationRelativeTo(null);screen(0);window.setVisible(true);
     }
     void screen(int step){
         root.removeAll();busy=step==1;
         MotionPane pane=new MotionPane();pane.setOpaque(false);root.add(pane);
         JPanel box=card(surface);pane.add(box);
-        JLabel brand=label("  flowly    /    2.10",16,INK);
+        JLabel brand=label("  flowly    /    2.11",16,INK);
         brand.setIcon(bunnyIcon(36));App.add(box,brand,0);
         JPanel art=card(SOFT);pad(art,0,0);
         Artwork picture=new Artwork(step==1);
@@ -51,6 +51,8 @@ public final class Setup {
                 catch(Exception e){SwingUtilities.invokeLater(()->screen(3));}
             },"Install").start();
         }else if(step==2){
+            App.add(box,button("Установить драйвер второго монитора",SOFT,INK,()->Driver.offer(window)),12);
+            App.add(box,label("По желанию · потребуется разрешение Windows",13,FAINT),4);
             actions.add(button("Закрыть",SOFT,INK,()->System.exit(0)));
             actions.add(button("Открыть flowly",PURPLE,onPrimary,()->System.exit(2)));
         }else{

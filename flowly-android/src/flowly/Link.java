@@ -1,4 +1,4 @@
-package ru.pereliv.flow;
+package ru.merwleem.flowly;
 
 import org.bouncycastle.crypto.agreement.jpake.*;
 import java.io.*;
@@ -145,10 +145,58 @@ final class Link implements Closeable {
 
     // Keep the old suffix intact so pre-2.10 peers still recognise video and control.
     private static final String V210="\030\016"+V21;
-    boolean desktopModes;
+    private static final String V211="\027\017"+V210;
+    boolean desktopModes,identities;
+    String peerId="";
+    final Set<String> matches=new TreeSet<>();
+
+    // Run only on an authenticated screen channel, never on a file channel.
+    // The local installation ID is a lookup hint. Only proof of an existing
+    // pair secret may reuse trust or merge rows, including pre-2.11 rows.
+    private static byte[] proof(String key,boolean host,byte[] challenge)throws Exception{
+        javax.crypto.Mac mac=javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(Base64.getUrlDecoder().decode(key),"HmacSHA256"));
+        mac.update((byte)(host?41:42));
+        return mac.doFinal(challenge);
+    }
+    String screenKey(boolean host,String id,Map<String,String> known,String active)throws Exception{
+        if(!identities&&!active.isEmpty())return active;
+        byte[] mine=new byte[16],theirs=new byte[16];
+        new SecureRandom().nextBytes(mine);
+        out.write(mine);out.flush();in.readFully(theirs);
+        byte[] fresh=java.nio.ByteBuffer.allocate(32).put(host?mine:theirs).put(host?theirs:mine).array();
+        if(identities){
+            out.writeUTF(id);out.flush();peerId=in.readUTF();
+            if(!peerId.matches("[0-9a-f]{32}")||id.equals(peerId))throw new IOException("Device identity");
+            byte[] challenge=java.nio.ByteBuffer.allocate(96).put(fresh)
+                .put((host?id:peerId).getBytes("US-ASCII")).put((host?peerId:id).getBytes("US-ASCII")).array();
+            List<String> candidates=new ArrayList<>();
+            for(Map.Entry<String,String> e:known.entrySet()){
+                if(e.getValue().isEmpty()||e.getValue().equals(peerId))candidates.add(e.getKey());
+            }
+            if(candidates.size()>256)throw new IOException("Too many pairs");
+            out.writeShort(candidates.size());
+            for(String key:candidates)out.write(proof(key,host,challenge));
+            out.flush();
+            int count=in.readUnsignedShort();
+            if(count>256)throw new IOException("Too many pairs");
+            List<byte[]> remote=new ArrayList<>();
+            for(int i=0;i<count;i++){byte[] p=new byte[32];in.readFully(p);remote.add(p);}
+            for(String key:candidates){
+                byte[] expected=proof(key,!host,challenge);
+                for(byte[] p:remote)if(MessageDigest.isEqual(p,expected)){matches.add(key);break;}
+            }
+            if(!active.isEmpty()){
+                if(!matches.contains(active))throw new IOException("Trust changed");
+                return active;
+            }
+            if(!matches.isEmpty())return matches.iterator().next();
+        }
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(fresh);
+    }
     String peerType="";
     String names(String name) throws IOException {
-        byte[] b=(name+V210).getBytes("UTF-8");
+        byte[] b=(name+V211).getBytes("UTF-8");
         out.writeShort(b.length);
         out.write(b);
         out.flush();
@@ -158,6 +206,7 @@ final class Link implements Closeable {
         in.readFully(b);
         String rawName=new String(b,"UTF-8");
         peerType=rawName.startsWith("\u200b")?"pc":rawName.startsWith("\u200c")?"tablet":rawName.startsWith("\u200d")?"phone":"";
+        identities=rawName.endsWith(V211);
         desktopModes=rawName.endsWith(V210);
         resumeVideo=rawName.endsWith(V21);
         remembers=rawName.endsWith(V18);

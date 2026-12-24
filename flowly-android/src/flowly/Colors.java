@@ -1,4 +1,4 @@
-package ru.pereliv.flow;
+package ru.merwleem.flowly;
 
 import android.app.WallpaperColors;
 import android.app.WallpaperManager;

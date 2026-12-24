@@ -1,4 +1,4 @@
-package ru.pereliv.flow;
+package ru.merwleem.flowly;
 import com.google.android.material.color.utilities.*;
 public final class PaletteCheck {
     private static double lum(int c){return ColorUtils.xyzFromArgb(c)[1]/100.;}

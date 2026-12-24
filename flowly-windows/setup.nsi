@@ -2,7 +2,7 @@ Unicode true
 !include "LogicLib.nsh"
 !include "x64.nsh"
 Name "flowly"
-OutFile "..\flowly-2.10-Windows-x64-Setup.exe"
+OutFile "..\flowly-2.11-Windows-x64-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Pereliv"
 SetCompressor /SOLID zlib
@@ -42,7 +42,7 @@ Delete "$DESKTOP\Перелив.lnk"
 CreateShortcut "$SMPROGRAMS\flowly.lnk" "$INSTDIR\flowly.exe"
 CreateShortcut "$DESKTOP\flowly.lnk" "$INSTDIR\flowly.exe"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayName" "flowly"
-WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.10"
+WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.11"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayIcon" "$INSTDIR\flowly.exe"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 ${If} $0 == 2
@@ -73,6 +73,8 @@ Delete "$SMPROGRAMS\flowly.lnk"
 Delete "$DESKTOP\flowly.lnk"
 DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv"
 Delete "$INSTDIR\flowly.exe"
+Delete "$INSTDIR\flowly-display.exe"
+RMDir /r "$INSTDIR\legal"
 Delete "$INSTDIR\ffmpeg.exe"
 Delete "$INSTDIR\flowly.jar"
 Delete "$INSTDIR\bc.jar"
