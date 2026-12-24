@@ -2,7 +2,7 @@ name: flowly 2.11
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/package-211.yml']
+    paths: ['.github/workflows/package-211.yml', 'flowly-windows/**']
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Build Windows x64 with local driver and license texts
+      - name: Package Windows x64 with pinned dependencies
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
