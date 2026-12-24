@@ -6,15 +6,15 @@ import java.util.regex.*;
 import java.nio.charset.StandardCharsets;
 
 final class Release {
-    static final String page="https://github.com/merwleem/Pereliv/releases/latest";
+    static final String page="https://github.com/merwleem/flowly/releases/latest";
     final String version,filename,digest,url;
-    Release(String v,String n,String h){version=v;filename=n;digest=h;url="https://github.com/merwleem/Pereliv/releases/download/v"+v+"/"+n;}
+    Release(String v,String n,String h){version=v;filename=n;digest=h;url="https://github.com/merwleem/flowly/releases/download/v"+v+"/"+n;}
     static InputStream get(String url)throws Exception{
         for(int i=0;i<6;i++){
             URL u=new URL(url);String host=u.getHost();
             if(!u.getProtocol().equals("https")||!(host.equals("github.com")||host.equals("api.github.com")||host.endsWith(".githubusercontent.com")))throw new IOException();
             HttpURLConnection c=(HttpURLConnection)u.openConnection();
-            c.setRequestProperty("User-Agent","flowly/2.9");c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent","flowly/2.10");c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(10000);c.setReadTimeout(25000);
             int code=c.getResponseCode();
             if(code==200)return c.getInputStream();
@@ -29,7 +29,7 @@ final class Release {
     }
     static Release latest(boolean pc)throws Exception{
         ByteArrayOutputStream buf=new ByteArrayOutputStream();
-        try(InputStream s=get("https://api.github.com/repos/merwleem/Pereliv/releases/latest")){
+        try(InputStream s=get("https://api.github.com/repos/merwleem/flowly/releases/latest")){
             copy(s,buf,2097152);
         }
         return parse(buf.toString("UTF-8"),pc);
@@ -37,7 +37,7 @@ final class Release {
     static Release parse(String json,boolean pc)throws IOException{
         String tag=field(json,"tag_name");
         if(!tag.matches("v[0-9]{1,5}([.][0-9]{1,5}){1,2}"))return null;
-        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,9,0};
+        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,10,0};
         for(int i=0;i<3;i++){int n=i<a.length?Integer.parseInt(a[i]):0;if(n>base[i])break;if(n<base[i]||i==2)return null;}
         String file="flowly-"+v+(pc?"-Windows-x64-Setup.exe":".apk");
         Matcher m=Pattern.compile("\"name\"\\s*:\\s*\""+Pattern.quote(file)+"\"").matcher(json);

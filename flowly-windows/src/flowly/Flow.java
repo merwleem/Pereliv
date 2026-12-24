@@ -44,6 +44,8 @@ final class Flow {
             grant=id;link.control(id);
         }
     }
+    volatile boolean extended;
+    volatile DisplayTarget display;
     volatile Process process;
     final ExecutorService input=Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().factory());
     final Media media=new Media(this);
@@ -71,6 +73,14 @@ final class Flow {
                 if(host){
                     if(trusted!=null)check(link.in.readUnsignedByte()==Link.WAIT);
                     link.signal(Link.WAIT);
+                    if(link.desktopModes&&("phone".equals(link.peerType)||"tablet".equals(link.peerType))){
+                        status("Выберите режим на устройстве «"+peer+"»");
+                        link.tls.setSoTimeout(100000);
+                        int mode=link.in.readUnsignedByte();
+                        if(mode==Link.END||mode==Link.CANCEL){stop("Подключение отменено");return;}
+                        check(mode==Link.MIRROR||mode==Link.EXTEND);
+                        extended=mode==Link.EXTEND;
+                    }
                     status("Подключено  ·  "+peer);
                     work(this::listen);
                     int permission=ui.dialog(this,()->ui.sharePermission(this));
@@ -78,6 +88,17 @@ final class Flow {
                         link.signal(Link.DENY);stop("Показ отменён");return;
                     }
                     check(!closed);
+                    if(extended){
+                        status("Подключаем второй монитор…");
+                        try{
+                            display=DisplayTarget.open();
+                        }catch(IOException|RuntimeException|LinkageError ex){
+                            String info=ex instanceof IOException?ex.getMessage():"Не удалось подключить виртуальный дисплей.";
+                            try{link.signal(Link.MONITOR_ERROR);}catch(IOException ignored){}
+                            stop(info);return;
+                        }
+                        check(!closed);
+                    }
                     if(permission==2&&link.controlsSupported){
                         controlApproved=true;
                         try{pointer=new DesktopPointer(this,media.primary);}
@@ -94,7 +115,10 @@ final class Flow {
                     media.receive();
                 }
             }catch(Exception e){if(!closed)stop(link==null?(code.length()==32?"Нет связи. Обновите оба устройства до 2.6 и повторите приглашение.":"Нет подключения. Проверьте код, сеть и брандмауэр."):"Передача прервана. Проверьте соединение и формат медиа.");}
-            finally{close(server);close(udp);close(socket);if(process!=null)process.destroyForcibly();}
+            finally{
+                close(server);close(udp);close(socket);if(process!=null)process.destroyForcibly();
+                if(display!=null)display.close();
+            }
         });
     }
     void listen(){

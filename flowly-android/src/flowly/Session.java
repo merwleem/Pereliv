@@ -10,7 +10,7 @@ import java.net.*;
 import java.util.*;
 
 final class Session {
-    enum Phase { START, OFFER, ASK, PERMIT, LIVE, SEARCH, CHECK, PENDING, WATCH, DONE }
+    enum Phase { START, OFFER, ASK, PERMIT, LIVE, SEARCH, CHECK, DESKTOP, PENDING, WATCH, DONE }
     interface Ui {
         void redraw();
         void resized();
@@ -29,6 +29,13 @@ final class Session {
     final boolean host;
     final long id=Lan.rng.nextLong();
     volatile Phase phase;
+    volatile boolean extended;
+    private final java.util.concurrent.CountDownLatch modeChosen=new java.util.concurrent.CountDownLatch(1);
+    void chooseDisplay(boolean extend){
+        if(closed||phase!=Phase.DESKTOP||modeChosen.getCount()==0)return;
+        extended=extend;
+        modeChosen.countDown();
+    }
     volatile String peer="",address="",result="";
     volatile boolean closed,joined,monitor;
     MonitorActivity window;
@@ -145,7 +152,7 @@ final class Session {
         if(host&&TouchService.instance!=null)TouchService.instance.release(this);
         foreground.countDown();Standby.clear(this);
         if(!host)ViewerService.stop(this);
-        closed=true;allowInput=false;inputGrant=0;sendAudio=false;sound.restoreLocal();sound.close();
+        closed=true;modeChosen.countDown();allowInput=false;inputGrant=0;sendAudio=false;sound.restoreLocal();sound.close();
         finishedAt=SystemClock.elapsedRealtime();
         History.finish(this,finishedAt-liveAt);
         main.removeCallbacks(expiryCheck);
@@ -427,6 +434,17 @@ final class Session {
                 return;
             }
             if(closed)return;
+            // This is the viewer path only. The locked-screen receiver stays mirror-only.
+            if(desktop()&&link.desktopModes){
+                if(!monitor){
+                    post(()->change(Phase.DESKTOP));
+                    if(!modeChosen.await(90,java.util.concurrent.TimeUnit.SECONDS)){
+                        fail("Время выбора режима истекло. Подключитесь ещё раз.");return;
+                    }
+                    if(closed)return;
+                }
+                link.signal(extended?Link.EXTEND:Link.MIRROR);
+            }
             lastReply=SystemClock.elapsedRealtime();
             post(()->{change(Phase.PENDING);ViewerService.keep(this);});
             Lan.work("heartbeat",this::heartbeat);
@@ -477,6 +495,9 @@ final class Session {
                         post(()->{if(ui!=null)ui.inputChanged();});
                     }
                     continue;
+                }
+                if(type==Link.MONITOR_ERROR&&extended){
+                    fail("Второй экран недоступен. На ПК откройте настройки flowly → Второй монитор. Проверьте драйвер и режим «Расширить».");return;
                 }
                 if(type==Link.DENY){fail("На другом устройстве отклонили запрос на показ экрана.");return;}
                 if(type==Link.END){fail(ENDED);return;}

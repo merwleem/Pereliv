@@ -39,6 +39,6 @@ if [ -z "${KS_PASS:-}" ]; then
     export KS_PASS=$(cat "$B/.localpass")
 fi
 if [ ! -f "$KS" ]; then
-    (umask 077; keytool -genkeypair -storetype PKCS12 -keystore "$KS" -storepass:env KS_PASS -alias pereliv -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Pereliv, O=Pereliv")
+    (umask 077; keytool -genkeypair -storetype PKCS12 -keystore "$KS" -storepass:env KS_PASS -alias pereliv -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=flowly, O=flowly")
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-pass env:KS_PASS --ks-key-alias pereliv --v4-signing-enabled false --out "$B/flowly-2.9.apk" "$WORK/aligned.apk"
+"$BT/apksigner" sign --ks "$KS" --ks-pass env:KS_PASS --ks-key-alias pereliv --v4-signing-enabled false --out "$B/flowly-2.10.apk" "$WORK/aligned.apk"

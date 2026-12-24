@@ -14,7 +14,7 @@ final class DesktopPointer {
     private long started,last;
     private double centerY,span;
     DesktopPointer(Flow owner, GraphicsDevice primary)throws AWTException{
-        this.owner=owner;area=primary.getDefaultConfiguration().getBounds();
+        this.owner=owner;area=owner.display==null?primary.getDefaultConfiguration().getBounds():owner.display.area;
         robot=new Robot(primary);robot.setAutoDelay(0);
         Net.work(()->{
             while(!owner.closed&&owner.pointer==null&&owner.controlApproved){
@@ -26,6 +26,10 @@ final class DesktopPointer {
             }
             reset();
         });
+    }
+    private void move(int x,int y){
+        if(owner.display==null)robot.mouseMove(x,y);
+        else owner.display.move(x,y);
     }
     private int x(float n){return area.x+Math.round(n*(area.width-1));}
     private int y(float n){return area.y+Math.round(n*(area.height-1));}
@@ -42,6 +46,7 @@ final class DesktopPointer {
     }
     synchronized void apply(Touch e){
         if(!owner.controlApproved||owner.closed||owner.paused||e.grant!=owner.grant||owner.pointer!=this)return;
+        if(owner.display!=null&&!owner.display.valid()){reset();return;}
         long now=System.nanoTime();last=now;
         if(e.kind==Touch.CANCEL||e.kind==Touch.HOME||e.kind==Touch.BACK){
             reset();
@@ -52,7 +57,7 @@ final class DesktopPointer {
         int px=x(e.xy[0]),py=y(e.xy[1]);
         if(e.kind==Touch.START){
             reset();started=now;down=true;startX=px;startY=py;
-            robot.mouseMove(px,py);return;
+            move(px,py);return;
         }
         if(!down)return;
         if(e.xy.length>4){reset();return;}
@@ -60,7 +65,7 @@ final class DesktopPointer {
             if(drag){reset();return;}
             two=true;centerY=(py+y(e.xy[3]))*.5;
             span=Math.hypot(px-x(e.xy[2]),py-y(e.xy[3]));
-            robot.mouseMove((px+x(e.xy[2]))/2,(int)centerY);return;
+            move((px+x(e.xy[2]))/2,(int)centerY);return;
         }
         if(two){
             if(e.kind>=Touch.REMOVE||e.kind==Touch.UP){
@@ -87,11 +92,11 @@ final class DesktopPointer {
         }
         if(e.xy.length!=2){reset();return;}
         if(!drag&&Math.hypot(px-startX,py-startY)>Math.max(7,area.width*.005)){
-            robot.mouseMove(startX,startY);robot.mousePress(left);drag=true;
+            move(startX,startY);robot.mousePress(left);drag=true;
         }
-        if(drag)robot.mouseMove(px,py);
+        if(drag)move(px,py);
         if(e.kind==Touch.UP){
-            if(!drag){robot.mouseMove(startX,startY);click(now-started>=540000000L?right:left);}
+            if(!drag){move(startX,startY);click(now-started>=540000000L?right:left);}
             reset();
         }
     }

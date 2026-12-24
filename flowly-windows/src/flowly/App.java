@@ -177,13 +177,16 @@ public final class App extends JFrame {
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         JPanel box=card(surface);dialog.setContentPane(box);dialog.getContentPane().setBackground(surface);
         int[] choice={0};
-        add(box,label("Показать основной экран?",23,INK),0);
+        add(box,label(f.extended?"Подключить второй монитор?":"Показать основной экран?",23,INK),0);
         add(box,deviceLabel(f.peer,f.link.peerType),15);
-        add(box,label(f.sound?"Будут видны экран и уведомления. Звук включён.":"Будут видны экран и уведомления. Без звука.",15,FAINT),12);
+        if(f.extended){
+            add(box,label("На устройстве будут видны окна виртуального экрана.",15,FAINT),12);
+            add(box,label(f.sound?"Передаётся весь системный звук ПК.":"Звук выключен.",15,FAINT),4);
+        }else add(box,label(f.sound?"Будут видны экран и уведомления. Звук включён.":"Будут видны экран и уведомления. Без звука.",15,FAINT),12);
         add(box,button("Только показ",PURPLE,onPrimary,()->{choice[0]=1;dialog.dispose();}),20);
         if(f.link.controlsSupported){
             add(box,button("Показ и управление",SOFT,INK,()->{choice[0]=2;dialog.dispose();}),8);
-            add(box,label("Управление разрешает клики и жесты до конца сеанса.",14,FAINT),10);
+            add(box,label("Управление даёт доступ ко всему ПК до конца сеанса.",14,FAINT),10);
             add(box,label("Выберите его только для своего устройства.",14,FAINT),4);
         }
         add(box,button("Отмена",RED,INK,dialog::dispose),16);
@@ -290,20 +293,24 @@ public final class App extends JFrame {
             recorded=f;
             if(pref.getBoolean("history",true)){
                 String when=java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy   HH:mm"));
-                String rows=when+"    "+(f.host?"Показ → ":"Просмотр ← ")+f.peer+"\n"+pref.get("recent","");
+                String rows=when+"    "+(f.extended?"Монитор → ":f.host?"Показ → ":"Просмотр ← ")+f.peer+"\n"+pref.get("recent","");
                 pref.put("recent",rows.lines().limit(60).collect(java.util.stream.Collectors.joining("\n")));
             }
             if(!f.host&&pref.getBoolean("full",false)&&!max)maximize();
         }
-        body.removeAll();bar.removeAll();caption.setText(f.host?"Рабочий стол":"Просмотр");
+        body.removeAll();bar.removeAll();caption.setText(f.extended?"Второй монитор":f.host?"Рабочий стол":"Просмотр");
         bar.add(caption);
         if(f.pair!=null){remember.setVisible(true);bar.add(remember);}
         if(!f.host){bar.add(mute);bar.add(button("F11",SOFT,INK,this::maximize));}
         bar.add(button("Отключиться",RED,INK,this::disconnect));body.add(bar,BorderLayout.NORTH);
         if(!f.host){body.add(canvas);control(f);canvas.requestFocusInWindow();}
         else{
-            JPanel a=card(SOFT);add(a,label("Вы показываете экран",31,INK),40);
+            JPanel a=card(SOFT);add(a,label(f.extended?"Второй монитор подключён":"Вы показываете экран",31,INK),40);
             add(a,label(f.peer,24,INK),14);
+            if(f.extended){
+                add(a,label("Перетащите окно на второй экран или нажмите Win + Shift + →.",16,FAINT),18);
+                add(a,button("Расположение экранов",surface,INK,this::displaySettings),12);
+            }
             add(a,label("Можно свернуть это окно. Закрытие завершит показ.",16,FAINT),20);
             if(f.controlApproved){
                 JLabel live=label("Управление мышью разрешено",18,INK);add(a,live,20);
@@ -439,6 +446,10 @@ public final class App extends JFrame {
         JCheckBox c=new JCheckBox(text,pref.getBoolean(key,initial));c.setOpaque(false);c.setForeground(INK);c.setFont(font(15,false));
         c.addActionListener(e->{pref.putBoolean(key,c.isSelected());then.run();});return c;
     }
+    void displaySettings(){
+        try{Desktop.getDesktop().browse(URI.create("ms-settings:display"));}
+        catch(Exception e){status.setText("Откройте Параметры Windows → Система → Дисплей.");}
+    }
     void settings(){
         JPanel cols=new JPanel(new GridLayout(1,2,16,0)){public Dimension getPreferredSize(){return new Dimension(Math.max(720,body.getWidth()-28),Math.max(740,super.getPreferredSize().height));}};cols.setOpaque(false);pad(cols,4,24);
         JPanel a=card(surface),b=card(SOFT);cols.add(a);cols.add(b);
@@ -479,6 +490,14 @@ public final class App extends JFrame {
         add(b,check("mute","Начинать просмотр без звука",false,()->{}),6);
         add(b,check("fast","Минимальная задержка видео",true,()->{}),6);
         add(b,check("full","Открывать на весь экран",false,()->{}),6);
+        add(b,label("Второй монитор",20,INK),18);
+        add(b,label("Установите драйвер один раз. В Windows",14,FAINT),8);
+        add(b,label("выберите «Расширить» для дисплея VDD.",14,FAINT),2);
+        add(b,button("Virtual Display Driver ↗",SOFT,INK,()->{
+            try{Desktop.getDesktop().browse(URI.create("https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/latest"));}
+            catch(Exception e){status.setText("Откройте github.com/VirtualDrivers/Virtual-Display-Driver");}
+        }),10);
+        add(b,button("Параметры дисплея",SOFT,INK,this::displaySettings),8);
         add(a,label("Файлы и история",20,INK),18);
         boolean save=!pref.get("folder","").isEmpty();
         add(a,button(save?"Отключить автосохранение":"Выбрать папку для файлов",SOFT,INK,()->{
@@ -495,7 +514,7 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.9",20,INK),17);
+        add(b,label("Обновления · 2.10",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
     }

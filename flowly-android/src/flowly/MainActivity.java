@@ -1464,7 +1464,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         boolean autoUpdate=prefs.getBoolean("updates",true);
         add(right,toggle(Art.DOWN,"Автообновления","Скачивать новые версии с GitHub",autoUpdate,()->{prefs.edit().putBoolean("updates",!autoUpdate).apply();redraw();}),12);
         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
-        add(right,center("flowly  ·  2.9",14,muted,450),24);
+        add(right,center("flowly  ·  2.10",14,muted,450),24);
         TextView credit=center("developed by merwleem :P",14,primary,500);
         credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
         credit.setMinHeight(d(48));
@@ -1751,6 +1751,15 @@ public final class MainActivity extends Activity implements Session.Ui {
             startForegroundService(new Intent(this,ScreenService.class).putExtra("id",s.id).putExtra("consent",data));
         }catch(Exception e){s.end("Не удалось запустить показ. Вернитесь в приложение и попробуйте ещё раз.",Link.DENY);}
     }
+    private void desktopMode(Session s){
+        scaffold(false,false);
+        title("Как подключиться?", "Компьютер «"+s.peer+"»",Art.PC);
+        add(right,button("Демонстрация экрана",Art.CAST,primary,onPrimary,()->s.chooseDisplay(false)),wide?0:24);
+        add(right,text("Смотрите то же, что на основном экране компьютера.",15,muted,400),8);
+        add(right,button("Второй монитор",Art.TV,tonal,onTonal,()->s.chooseDisplay(true)),24);
+        add(right,text("Расширьте рабочий стол Windows и перетаскивайте сюда окна. На ПК нужен Virtual Display Driver.",15,muted,400),8);
+        add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),24);
+    }
     private void waiting(Session s){
         scaffold(false,false);
         String h="Готовим код",sub="Оставьте приложение открытым.";
@@ -1766,6 +1775,10 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(s.reverse&&s.phase==SEARCH){h="Запрашиваем экран";sub="Ждём ответа от «"+s.peer+"».";}
         if(s.reverse&&s.phase==START){h="Запрос экрана";sub="Подключаемся к «"+s.peer+"».";}
         if(s.phase==PENDING&&!s.trusted.isEmpty())sub="Ожидаем разрешения Android на устройстве «"+s.peer+"».";
+        if(s.phase==PENDING&&s.desktop()){
+            h=s.extended?"Подключаем второй монитор":"Ждём разрешения";
+            sub="Подтвердите подключение на компьютере «"+s.peer+"».";
+        }
         if(s.phase==ASK&&!s.trusted.isEmpty()){
             h=s.reverse?"Запрос от «"+s.peer+"»":"Показ для «"+s.peer+"»";
             sub="Android запросит разрешение на передачу вашего экрана. Управление выключено.";
@@ -2389,6 +2402,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             else if(page==HISTORY)history();
             else landing();
         }else switch(s.phase){
+            case DESKTOP:desktopMode(s);break;
             case OFFER:offer(s);break;
             case ASK:if(s.trusted.isEmpty())ask(s);else waiting(s);break;
             case LIVE:live(s);break;

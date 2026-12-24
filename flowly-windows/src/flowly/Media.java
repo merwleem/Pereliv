@@ -134,14 +134,15 @@ final class Media {
     boolean dxgi;
     void capture()throws Exception{
         DisplayMode dm=primary.getDisplayMode();
-        int sw=dm.getWidth(),sh=dm.getHeight();
+        Rectangle screen=f.display==null?new Rectangle(0,0,dm.getWidth(),dm.getHeight()):f.display.area;
+        int sw=screen.width,sh=screen.height;
         int limit=new int[]{960,1280,1920}[App.pref.getInt("quality",1)];
         double ratio=Math.min(1,limit/(double)Math.max(sw,sh));
         width=Math.max(32,(int)(sw*ratio)/2*2);height=Math.max(32,(int)(sh*ratio)/2*2);
         target=new int[]{60,30,20,45}[App.pref.getInt("fps",0)];
         if(f.sound)work(()->Loopback.capture(f));
         boolean single=GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length==1;
-        if(single&&App.pref.getBoolean("dxgi",true)){
+        if(!f.extended&&single&&App.pref.getBoolean("dxgi",true)){
             try{capturePipe(true,sw,sh);}catch(IOException e){if(shown||f.closed)throw e;}
         }
         if(!shown&&!f.closed)capturePipe(false,sw,sh);
@@ -149,12 +150,13 @@ final class Media {
     }
     void capturePipe(boolean gpu,int sw,int sh)throws Exception{
         dxgi=gpu;
+        Rectangle area=f.display==null?new Rectangle(0,0,sw,sh):f.display.area;
         String scale="scale="+width+":"+height+":flags=fast_bilinear,format=yuv420p";
         ArrayList<String> cmd=new ArrayList<>();
         if(gpu)Collections.addAll(cmd,"-filter_complex_threads","2","-filter_complex",
             "ddagrab=output_idx=0:framerate="+target+":draw_mouse=1,hwdownload,format=bgra,"+scale);
         else Collections.addAll(cmd,"-filter_threads","2","-f","gdigrab","-framerate",""+target,"-draw_mouse","1",
-            "-offset_x","0","-offset_y","0","-video_size",sw+"x"+sh,"-i","desktop","-vf",scale);
+            "-offset_x",Integer.toString(area.x),"-offset_y",Integer.toString(area.y),"-video_size",sw+"x"+sh,"-i","desktop","-vf",scale);
         Collections.addAll(cmd,"-an","-fps_mode","passthrough","-c:v","libx264","-profile:v","baseline",
             "-preset","ultrafast","-tune","zerolatency","-crf",target>=45?"25":"23","-maxrate",width>1500?"11M":"7M","-bufsize","2M",
             "-x264-params","aud=1:repeat-headers=1:keyint="+Math.max(10,target/2)+":scenecut=0:bframes=0",
@@ -182,6 +184,11 @@ final class Media {
     }
     boolean needKey=true;
     void accessUnit(byte[] a,int n)throws Exception{
+        // Never allow a changed desktop layout to silently substitute a physical screen.
+        if(f.display!=null&&!f.display.valid()){
+            try{f.link.signal(Link.MONITOR_ERROR);}finally{f.stop("Изменились параметры второго монитора. Подключитесь ещё раз.");}
+            throw new IOException("Display changed");
+        }
         int pos=-1,kind=-1;byte[] sps=null,pps=null;boolean key=false;
         for(int i=0;i<=n;i++){
             if(i==n||i+3<n&&a[i]==0&&a[i+1]==0&&a[i+2]==1){

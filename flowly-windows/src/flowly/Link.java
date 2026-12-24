@@ -13,7 +13,8 @@ import javax.net.ssl.*;
  * to its server certificate, before exchanging names, requests or media. */
 final class Link implements Closeable {
     static final int MAGIC=0x50524c31, MAX_FRAME=6*1024*1024;
-    static final int PING=1, WAIT=2, CONFIG=3, FRAME=4, DENY=5, END=6, CANCEL=7, CONTROL=8, GESTURE=9, AUDIO=10, HIDE=11, SHOW=12;
+    static final int PING=1, WAIT=2, CONFIG=3, FRAME=4, DENY=5, END=6, CANCEL=7, CONTROL=8, GESTURE=9, AUDIO=10, HIDE=11, SHOW=12,
+            MIRROR=13, EXTEND=14, MONITOR_ERROR=15;
     // v1.0 removes all control characters from the authenticated name field.
     // These two extension bytes therefore also work with view-only v1.0 peers.
     private static final String V11="\036\002";
@@ -142,9 +143,12 @@ final class Link implements Closeable {
         p.validateRound3PayloadReceived(new JPAKERound3Payload(them,number()),key);
     }
 
+    // Keep the old suffix intact so pre-2.10 peers still recognise video and control.
+    private static final String V210="\030\016"+V21;
+    boolean desktopModes;
     String peerType="";
     String names(String name) throws IOException {
-        byte[] b=(name+V21).getBytes("UTF-8");
+        byte[] b=(name+V210).getBytes("UTF-8");
         out.writeShort(b.length);
         out.write(b);
         out.flush();
@@ -154,6 +158,7 @@ final class Link implements Closeable {
         in.readFully(b);
         String rawName=new String(b,"UTF-8");
         peerType=rawName.startsWith("\u200b")?"pc":rawName.startsWith("\u200c")?"tablet":rawName.startsWith("\u200d")?"phone":"";
+        desktopModes=rawName.endsWith(V210);
         resumeVideo=rawName.endsWith(V21);
         remembers=rawName.endsWith(V18);
         multi=rawName.endsWith(V15);
