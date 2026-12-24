@@ -2,7 +2,7 @@
 set -euo pipefail
 dst=win/dist/legal
 cp flowly-windows/components.txt flowly-android/android.sha256 "$dst/"
-curl --retry 4 -fsSL "https://raw.githubusercontent.com/VirtualDrivers/Virtual-Display-Driver/26.12.3/LICENSE" -o "$dst/VDD-LICENSE.txt"
+cp flowly-windows/VDD-LICENSE.txt "$dst/"
 cp /usr/share/doc/nsis/copyright "$dst/NSIS.txt"
 cp /usr/share/doc/mingw-w64-common/copyright "$dst/MinGW.txt"
 cp flowly-windows/checksums.txt "$dst/"
@@ -13,5 +13,5 @@ cp flowly-windows/checksums.txt "$dst/"
       unzip -p "$jar" "$entry"; echo
     done || true
   done
-  curl -fsSL --retry 4 https://raw.githubusercontent.com/java-native-access/jna/5.17.0/NOTICE
+  cat flowly-windows/JNA-NOTICE.txt
 } >"$dst/notices.txt"
