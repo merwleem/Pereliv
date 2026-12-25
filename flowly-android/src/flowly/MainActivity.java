@@ -50,7 +50,14 @@ public final class MainActivity extends Activity implements Session.Ui {
     private TextView clock,pinError,resolution;
     private Art.Pin pin;
     private EditText ip;
-    private SurfaceView display;
+    private FrameLayout display;
+    private ImageView still;
+    private TextView pictureStatus;
+    void picture(Session s,Bitmap frame){
+        if(Session.active!=s||watch==null||still==null)return;
+        still.setImageBitmap(frame);
+        s.painted();
+    }
     private SharedPreferences prefs;
     private static final int DEVICES=6,MONITOR=7;
     private String monitorKey="";
@@ -1493,7 +1500,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
         section(right,"О программе",20);
         add(right,option(Art.INFO,"О flowly","Версия, лицензии и сертификат",true,true,this::about),8);
-        add(right,center("flowly  ·  2.11",14,muted,450),24);
+        add(right,center("flowly  ·  2.12",14,muted,450),24);
         TextView credit=center("developed by merwleem :P",14,primary,500);
         credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
         credit.setMinHeight(d(48));
@@ -1541,7 +1548,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         }catch(Exception e){toast("Не удалось прочитать сертификат приложения");}
     }
     private void about(){
-        sheet("О программе","flowly 2.11  ·  Android\nРазработчик — merwleem",(dlg,col)->{
+        sheet("О программе","flowly 2.12  ·  Android\nРазработчик — merwleem",(dlg,col)->{
             add(col,button("Сертификат APK",Art.LOCK,primary,onPrimary,this::certificate),18);
             section(col,"Лицензии и уведомления",20);
             add(col,option(Art.PALETTE,"Material Components 1.13.0","Color Utilities · Apache 2.0",true,false,
@@ -1837,10 +1844,16 @@ public final class MainActivity extends Activity implements Session.Ui {
     private void desktopMode(Session s){
         scaffold(false,false);
         title("Как подключиться?", "Компьютер «"+s.peer+"»",Art.PC);
-        add(right,button("Демонстрация экрана",Art.CAST,primary,onPrimary,()->s.chooseDisplay(false)),wide?0:24);
+        add(right,button("Повтор экрана",Art.CAST,primary,onPrimary,()->s.chooseDisplay(false)),wide?0:24);
         add(right,text("Смотрите то же, что на основном экране компьютера.",15,muted,400),8);
         add(right,button("Второй монитор",Art.TV,tonal,onTonal,()->s.chooseDisplay(true)),24);
-        add(right,text("Расширьте рабочий стол Windows и перетаскивайте сюда окна. На ПК нужен Virtual Display Driver.",15,muted,400),8);
+        add(right,text("Отдельный рабочий стол Windows. Перетащите сюда окно с ПК. Для этого режима нужен Virtual Display Driver из комплекта flowly.",15,muted,400),8);
+        if(s.adaptive()){
+            boolean compat=prefs.getBoolean("pcCompatible",false);
+            add(right,toggle(Art.SLIDERS,"Совместимый режим","Если вместо рабочего стола чёрный экран. Частота кадров будет ниже.",compat,()->{
+                prefs.edit().putBoolean("pcCompatible",!compat).apply();redraw();
+            }),18);
+        }
         add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),24);
     }
     private void waiting(Session s){
@@ -1953,8 +1966,12 @@ public final class MainActivity extends Activity implements Session.Ui {
         driving=false;wheelUsed=false;manualRotation=false;inputSeen=false;
         watch=new FrameLayout(this);watch.setBackgroundColor(Color.BLACK);
         root.addView(watch,new FrameLayout.LayoutParams(MATCH,MATCH));
-        display=new SurfaceView(this);
-        display.getHolder().addCallback(new SurfaceHolder.Callback(){
+        display=new FrameLayout(this);
+        SurfaceView videoSurface=new SurfaceView(this);
+        display.addView(videoSurface,new FrameLayout.LayoutParams(MATCH,MATCH));
+        still=new ImageView(this);still.setScaleType(ImageView.ScaleType.FIT_XY);
+        display.addView(still,new FrameLayout.LayoutParams(MATCH,MATCH));
+        videoSurface.getHolder().addCallback(new SurfaceHolder.Callback(){
             public void surfaceCreated(SurfaceHolder holder){
                 s.attach(holder.getSurface());
                 if(Build.VERSION.SDK_INT>=30)try{
@@ -1967,6 +1984,11 @@ public final class MainActivity extends Activity implements Session.Ui {
             }
         });
         watch.addView(display,new FrameLayout.LayoutParams(MATCH,MATCH,Gravity.CENTER));
+        if(s.desktop()){
+            pictureStatus=center(s.extended?"Подключаем второй монитор…":"Получаем изображение с ПК…",16,Color.WHITE,500);
+            pictureStatus.setBackground(round(overlayPanel,24));pad(pictureStatus,18,14);
+            watch.addView(pictureStatus,new FrameLayout.LayoutParams(WRAP,WRAP,Gravity.CENTER));
+        }
         watch.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot)fitVideo();});
         watch.setOnClickListener(v->{wheelUsed=true;fullscreen(!full);});
         watch.setMotionEventSplittingEnabled(false);
@@ -2003,7 +2025,9 @@ public final class MainActivity extends Activity implements Session.Ui {
         controlBar(s);
         appear(topWatch,-18,0,.96f);appear(controls,24,55,.94f);
         if(s.inputGrant!=0)inputChanged();
-        if(s.desktop()&&!prefs.getBoolean("pcGuide23",false))watch.post(()->showDesktopGuide(s));
+        if(s.desktop())watch.postDelayed(()->{
+            if(s.inputGrant!=0&&!s.awaitingPicture&&!prefs.getBoolean("pcGuide23",false))showDesktopGuide(s);
+        },3500);
         watch.postDelayed(()->{if(Session.active==s&&s.phase==WATCH&&!full&&!wheelUsed)fullscreen(true);},5600);
         watch.post(this::resized);
     }
@@ -2047,6 +2071,12 @@ public final class MainActivity extends Activity implements Session.Ui {
                 }
                 add(col,positions,14);
             }
+            if(s.adaptive()&&s.extended)add(col,button("Определить монитор",Art.TV,tonal,onTonal,()->{
+                dlg.dismiss();s.command(Link.IDENTIFY);
+            }),10);
+            if(s.adaptive()&&!s.compatibility)add(col,button("Перейти в совместимый режим",Art.SLIDERS,tonal,onTonal,()->{
+                dlg.dismiss();s.fallback();
+            }),10);
             if(s.desktop())add(col,button("Жесты для ПК",Art.HELP,tonal,onTonal,()->{dlg.dismiss();showDesktopGuide(s);}),10);
             if(s.remoteAudio)add(col,button(s.muted?"Включить звук":"Выключить звук",s.muted?Art.SOUND:Art.MUTE,tonal,onTonal,()->{
                 dlg.dismiss();s.sound.mute(!s.muted);audioChanged();
@@ -2339,10 +2369,11 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
     private void updateStats(Session s,long now){
         if(resolution==null||s.width<=0||s.height<=0)return;
+        if(pictureStatus!=null)pictureStatus.setVisibility(s.awaitingPicture?View.VISIBLE:View.GONE);
         int fps=s.counter.fps(now);
         String rate=fps<0?"":("  ·  "+fps+" к/с");
         String cap=s.host&&s.encoderFps>0?"  ·  до "+s.encoderFps+" к/с":"";
-        String info=s.width+" × "+s.height+rate+cap;
+        String info=s.width+" × "+s.height+rate+cap+(s.compatibility?"  ·  JPEG":"");
         if(!info.contentEquals(resolution.getText()))resolution.setText(info);
     }
     private boolean sliding;
@@ -2354,7 +2385,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         int gap=watch.getWidth()-display.getWidth();
         float delta=from-(dock<0?0:dock>0?gap:gap/2);
         if(Math.abs(delta)<1)return;
-        SurfaceView video=display;
+        View video=display;
         sliding=true;
         video.setTranslationX(delta);
         video.animate().translationX(0).setStartDelay(0).setDuration(320)
@@ -2472,7 +2503,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         int savedScroll=entering||pageScroll==null?0:pageScroll.getScrollY();
         lastScreen=screen;pageScroll=null;
         root.removeAllViews();
-        pin=null;ip=null;clock=null;resolution=null;watch=null;display=null;controls=null;topWatch=null;navigation=null;floating=null;soundControl=null;
+        pin=null;ip=null;clock=null;resolution=null;watch=null;display=null;still=null;pictureStatus=null;controls=null;topWatch=null;navigation=null;floating=null;soundControl=null;
         colors();systemBars(watching);inset();
         if((s!=null&&!s.closed)||(drop!=null&&!drop.stopped))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

@@ -287,6 +287,49 @@ public final class App extends JFrame {
         JPanel wrap=new JPanel(new BorderLayout());wrap.setOpaque(false);pad(wrap,48,70);wrap.add(panel);body.add(wrap);refresh();f.start();
     }
     void later(Flow f,Runnable action){SwingUtilities.invokeLater(()->{if(job==f)action.run();});}
+    private JWindow marker;
+    void identify(Flow f){
+        if(f.closed||f.display==null||!f.display.valid())return;
+        if(marker!=null)marker.dispose();
+        Rectangle area=f.display.area;
+        for(GraphicsDevice device:GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()){
+            GraphicsConfiguration gc=device.getDefaultConfiguration();
+            Rectangle b=gc.getBounds();
+            if(b.x!=area.x||b.y!=area.y)continue;
+            JWindow toast=new JWindow(gc);marker=toast;
+            toast.setFocusableWindowState(false);
+            JPanel card=card(SOFT);
+            add(card,label("flowly   ·   Второй монитор",22,INK),6);
+            add(card,label("Перетащите сюда окно с ПК",16,FAINT),10);
+            toast.setContentPane(card);toast.pack();
+            toast.setLocation(b.x+(b.width-toast.getWidth())/2,b.y+(b.height-toast.getHeight())/2);
+            toast.setVisible(true);
+            javax.swing.Timer timer=new javax.swing.Timer(300,e->{
+                if(f.closed||marker!=toast||System.nanoTime()>((Long)card.getClientProperty("until"))){
+                    toast.dispose();((javax.swing.Timer)e.getSource()).stop();
+                }
+            });
+            card.putClientProperty("until",System.nanoTime()+4500000000L);
+            timer.start();return;
+        }
+    }
+    void monitorManager(){
+        var outputs=DisplayTarget.list();
+        if(outputs.isEmpty()){
+            Object[] buttons={"Установить драйвер","Параметры дисплея","Закрыть"};
+            int action=JOptionPane.showOptionDialog(this,"Нет доступного виртуального дисплея. Проверьте драйвер VDD и режим «Расширить».","Менеджер мониторов",JOptionPane.DEFAULT_OPTION,JOptionPane.INFORMATION_MESSAGE,null,buttons,buttons[1]);
+            if(action==0)Driver.offer(this);
+            if(action==1)displaySettings();
+            return;
+        }
+        var values=new LinkedHashMap<String,String>();
+        values.put("Автоматически","");
+        outputs.forEach((key,info)->values.put(key+"   ·   "+info,key));
+        String current=pref.get("vddOutput","");
+        Object selected=JOptionPane.showInputDialog(this,"Виртуальный дисплей для следующего подключения","Менеджер мониторов",
+            JOptionPane.PLAIN_MESSAGE,null,values.keySet().toArray(),values.entrySet().stream().filter(e->e.getValue().equals(current)).map(Map.Entry::getKey).findFirst().orElse("Автоматически"));
+        if(selected!=null)pref.put("vddOutput",values.get(selected));
+    }
     Flow recorded;
     void active(Flow f){
         if(recorded!=f){
@@ -310,6 +353,7 @@ public final class App extends JFrame {
             add(a,label(f.peer,24,INK),14);
             if(f.extended){
                 add(a,label("Перетащите окно на второй экран или нажмите Win + Shift + →.",16,FAINT),18);
+                add(a,button("Определить монитор",PURPLE,onPrimary,()->identify(f)),12);
                 add(a,button("Расположение экранов",surface,INK,this::displaySettings),12);
             }
             add(a,label("Можно свернуть это окно. Закрытие завершит показ.",16,FAINT),20);
@@ -497,6 +541,7 @@ public final class App extends JFrame {
         add(b,label("Второй монитор",20,INK),18);
         add(b,label("Драйвер уже в комплекте. В Windows",14,FAINT),8);
         add(b,label("выберите «Расширить» для дисплея VDD.",14,FAINT),2);
+        add(b,button("Менеджер мониторов",SOFT,INK,this::monitorManager),10);
         add(b,button("Установить драйвер",PURPLE,onPrimary,()->Driver.offer(this)),10);
         add(b,button("Сайт Virtual Display Driver ↗",SOFT,INK,()->{
             try{Desktop.getDesktop().browse(URI.create("https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/latest"));}
@@ -519,7 +564,7 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.11",20,INK),17);
+        add(b,label("Обновления · 2.12",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
         add(b,label("О программе",20,INK),18);

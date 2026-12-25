@@ -83,7 +83,17 @@ final class DisplayTarget implements AutoCloseable {
     private DisplayTarget(Output output,Rectangle area,boolean attachedHere){
         this.output=output;this.area=area;this.attachedHere=attachedHere;
     }
-    static synchronized DisplayTarget open()throws IOException {
+    static java.util.Map<String,String> list(){
+        var choices=new java.util.LinkedHashMap<String,String>();
+        Buffers b=buffers.get();
+        for(int i=0;;i++){
+            Output out=b.output(i);if(out==null)break;
+            if(out.eligible)choices.put(out.name.toString(),out.bounds==null?"отключён":out.bounds.width+" × "+out.bounds.height);
+        }
+        return choices;
+    }
+    WString name(){return output.name;}
+    static synchronized DisplayTarget open(int width,int height)throws IOException {
         if(current!=null)throw new IOException("Предыдущий сеанс ещё завершается. Повторите подключение.");
         Buffers b=buffers.get();
         ArrayList<Output> choices=new ArrayList<>();
@@ -99,12 +109,25 @@ final class DisplayTarget implements AutoCloseable {
             if(edge==null||r.getMaxX()>edge.getMaxX())edge=r;
         }
         if(choices.isEmpty())throw new IOException(SETUP);
-        if(choices.size()>1)choices.removeIf(o->!o.attached);
+        String selected=App.pref.get("vddOutput","");
+        if(!selected.isEmpty())choices.removeIf(o->!o.name.toString().equals(selected));
+        else if(choices.size()>1)choices.removeIf(o->!o.attached);
+        if(choices.size()!=1)throw new IOException("Выберите виртуальный экран в менеджере мониторов flowly.");
         if(edge==null||choices.size()!=1)throw new IOException(ENABLE);
         Output choice=choices.get(0);
         Rectangle target=choice.bounds;
         if(!choice.attached){
             Rectangle r=b.mode(choice.name,REGISTRY);
+            if(width>0&&height>0){
+                double best=Double.POSITIVE_INFINITY;
+                for(int i=0;i<512;i++){
+                    Rectangle candidate=b.mode(choice.name,i);if(candidate==null)break;
+                    if(candidate.width<800||candidate.width>1920||candidate.height<480||candidate.height>1200)continue;
+                    double score=Math.abs(Math.log((double)candidate.width*height/(candidate.height*(double)width)))*6+
+                            Math.abs(Math.log(candidate.width/(double)Math.min(width,1920)));
+                    if(score<best){best=score;r=candidate;}
+                }
+            }
             if(r==null||r.isEmpty())r=b.mode(choice.name,0);
             if(r==null||r.isEmpty())throw new IOException(ENABLE);
             target=new Rectangle(edge.x+edge.width,edge.y,r.width,r.height);

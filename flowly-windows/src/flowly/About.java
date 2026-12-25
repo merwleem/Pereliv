@@ -15,7 +15,7 @@ final class About {
         JDialog dialog=new JDialog(app,"О программе",true);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         JPanel box=App.card(App.surface);dialog.setContentPane(box);
-        App.add(box,App.label("flowly 2.11  ·  Windows x64",25,App.INK),0);
+        App.add(box,App.label("flowly 2.12  ·  Windows x64",25,App.INK),0);
         App.add(box,App.label("Разработчик — merwleem",15,App.FAINT),6);
         LinkedHashMap<String,String> pages=new LinkedHashMap<>();
         pages.put("Обзор и исходники","legal/components.txt");
@@ -37,7 +37,7 @@ final class About {
         Runnable update=()->{
             String file=pages.get(list.getSelectedItem());
             String value=content(file);
-            if(file.endsWith("driver-certificates.txt"))value="Установщик flowly и его вспомогательная программа не подписаны Authenticode. Ниже приведены сертификаты подписанного каталога Virtual Display Driver. Это отдельный компонент Windows.\n\n"+value+"\n\nСертификат APK flowly 2.11 · SHA-256\n"+content("legal/android.sha256");
+            if(file.endsWith("driver-certificates.txt"))value="Установщик flowly и его вспомогательная программа не подписаны Authenticode. Ниже приведены сертификаты подписанного каталога Virtual Display Driver. Это отдельный компонент Windows.\n\n"+value+"\n\nСертификат APK flowly 2.12 · SHA-256\n"+content("legal/android.sha256");
             text.setText(value);text.setCaretPosition(0);
         };
         list.addActionListener(e->update.run());update.run();

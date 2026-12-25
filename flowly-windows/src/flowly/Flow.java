@@ -44,7 +44,15 @@ final class Flow {
             grant=id;link.control(id);
         }
     }
-    volatile boolean extended;
+    volatile boolean extended,adaptive,compatibility;
+    boolean identified;
+    volatile long lastPaint;
+    int clientWidth,clientHeight;
+    void fallback(){
+        if(!adaptive||closed||compatibility)return;
+        compatibility=true;
+        Process p=process;if(p!=null)p.destroyForcibly();
+    }
     volatile DisplayTarget display;
     volatile Process process;
     final ExecutorService input=Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().factory());
@@ -80,6 +88,11 @@ final class Flow {
                         if(mode==Link.END||mode==Link.CANCEL){stop("Подключение отменено");return;}
                         check(mode==Link.MIRROR||mode==Link.EXTEND);
                         extended=mode==Link.EXTEND;
+                        if(link.adaptive){
+                            clientWidth=link.in.readInt();clientHeight=link.in.readInt();
+                            check(clientWidth>=clientHeight&&clientHeight>=32&&clientWidth<=32768);
+                            compatibility=link.in.readBoolean();adaptive=true;
+                        }
                     }
                     status("Подключено  ·  "+peer);
                     work(this::listen);
@@ -91,7 +104,7 @@ final class Flow {
                     if(extended){
                         status("Подключаем второй монитор…");
                         try{
-                            display=DisplayTarget.open();
+                            display=DisplayTarget.open(clientWidth,clientHeight);
                         }catch(IOException|RuntimeException|LinkageError ex){
                             String info=ex instanceof IOException?ex.getMessage():"Не удалось подключить виртуальный дисплей.";
                             try{link.signal(Link.MONITOR_ERROR);}catch(IOException ignored){}
@@ -127,7 +140,18 @@ final class Flow {
             while(!closed){
                 int t=link.in.readUnsignedByte();
                 if(t==Link.PING)link.signal(Link.PING);
+                else if(adaptive&&t==Link.PAINTED){
+                    lastPaint=System.nanoTime();
+                    if(extended&&!identified&&display!=null){
+                        identified=true;ui.later(this,()->ui.identify(this));
+                    }
+                }
+                else if(adaptive&&t==Link.COMPAT)fallback();
+                else if(adaptive&&extended&&t==Link.IDENTIFY){
+                    if(display!=null)ui.later(this,()->ui.identify(this));
+                }
                 else if(t==Link.HIDE||t==Link.SHOW){
+                    lastPaint=System.nanoTime();media.needKey=true;
                     paused=t==Link.HIDE;DesktopPointer ptr=pointer;if(paused&&ptr!=null)ptr.reset();
                 }else if(t==Link.GESTURE&&link.controlsSupported){
                     Touch msg=Touch.read(link.in);DesktopPointer ptr=pointer;

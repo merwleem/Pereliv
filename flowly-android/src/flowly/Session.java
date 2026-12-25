@@ -29,7 +29,48 @@ final class Session {
     final boolean host;
     final long id=Lan.rng.nextLong();
     volatile Phase phase;
-    volatile boolean extended;
+    volatile boolean extended,compatibility,awaitingPicture;
+    volatile long lastPaint;
+    private volatile long lastAck,readySince;
+    boolean adaptive(){return desktop()&&link.adaptive;}
+    void command(int command){
+        if(!adaptive()||closed)return;
+        Lan.work("display-feedback",()->{try{if(!closed)link.signal(command);}catch(IOException ignored){}});
+    }
+    void fallback(){
+        if(!adaptive()||compatibility||closed)return;
+        awaitingPicture=true;command(Link.COMPAT);
+    }
+    void painted(){
+        long now=SystemClock.elapsedRealtime();
+        lastPaint=now;
+        if(awaitingPicture){
+            awaitingPicture=false;
+            post(()->{if(monitor){if(window!=null)window.fit();}else if(ui!=null)ui.resized();});
+        }
+        if(adaptive()&&(lastAck==0||now-lastAck>750)){
+            lastAck=now;command(Link.PAINTED);
+        }
+        videoStarted();
+    }
+    private final java.util.concurrent.atomic.AtomicBoolean drawing=new java.util.concurrent.atomic.AtomicBoolean();
+    private void picture(Player player,byte[] buf,int count)throws IOException{
+        if(!compatibility){player.release();compatibility=true;awaitingPicture=true;lastAck=0;readySince=SystemClock.elapsedRealtime();}
+        if(surface==null||!drawing.compareAndSet(false,true))return;
+        int epoch=surfaceEpoch;
+        android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds=true;
+        android.graphics.BitmapFactory.decodeByteArray(buf,0,count,bounds);
+        if(bounds.outWidth!=width||bounds.outHeight!=height)throw new IOException("Unexpected monitor size");
+        android.graphics.Bitmap frame=android.graphics.BitmapFactory.decodeByteArray(buf,0,count);
+        if(frame==null)throw new IOException("Bad desktop image");
+        main.post(()->{
+            drawing.set(false);
+            if(closed||active!=this||epoch!=surfaceEpoch||surface==null)return;
+            if(monitor){if(window!=null)window.picture(frame);}
+            else if(ui instanceof MainActivity)((MainActivity)ui).picture(this,frame);
+        });
+    }
     private final java.util.concurrent.CountDownLatch modeChosen=new java.util.concurrent.CountDownLatch(1);
     void chooseDisplay(boolean extend){
         if(closed||phase!=Phase.DESKTOP||modeChosen.getCount()==0)return;
@@ -73,14 +114,22 @@ final class Session {
     volatile boolean hidden,requestFrame;
     void attach(Surface value){
         if(closed||surface==value)return;
-        surface=value;surfaceEpoch++;signalDisplay();
+        surface=value;surfaceEpoch++;
+        if(desktop()){
+            awaitingPicture=true;lastPaint=lastAck=0;readySince=SystemClock.elapsedRealtime();
+            synchronized(this){notifyAll();}
+        }
+        signalDisplay();
+    }
+    synchronized void waitForSurface(){
+        if(surface==null&&!closed)try{wait(1900);}catch(InterruptedException e){Thread.currentThread().interrupt();}
     }
     void detach(Surface value){
         if(surface==value){surface=null;surfaceEpoch++;signalDisplay();}
     }
     void signalDisplay(){
         Link ch=link;
-        if(ch==null||!ch.resumeVideo||closed||host)return;
+        if(ch==null||!ch.resumeVideo||closed||host||phase!=Phase.WATCH)return;
         Lan.work("display-state",()->{
             synchronized(ch){
                 if(closed)return;
@@ -281,6 +330,10 @@ final class Session {
             if(!host&&phase==Phase.PENDING){
                 liveAt=SystemClock.elapsedRealtime();
                 change(Phase.WATCH);
+                if(surface!=null){
+                    readySince=SystemClock.elapsedRealtime();
+                    signalDisplay();
+                }
             } else if(monitor){if(window!=null)window.fit();}else if(ui!=null)ui.resized();
         });
     }
@@ -446,7 +499,16 @@ final class Session {
                     }
                     if(closed)return;
                 }
-                link.signal(extended?Link.EXTEND:Link.MIRROR);
+                synchronized(link){
+                    link.out.writeByte(extended?Link.EXTEND:Link.MIRROR);
+                    if(link.adaptive){
+                        android.util.DisplayMetrics dm=app.getResources().getDisplayMetrics();
+                        link.out.writeInt(Math.max(dm.widthPixels,dm.heightPixels));
+                        link.out.writeInt(Math.min(dm.widthPixels,dm.heightPixels));
+                        link.out.writeBoolean(History.prefs(app).getBoolean("pcCompatible",false));
+                    }
+                    link.out.flush();
+                }
             }
             lastReply=SystemClock.elapsedRealtime();
             post(()->{change(Phase.PENDING);ViewerService.keep(this);});
@@ -466,6 +528,11 @@ final class Session {
         try{
             while(!closed){
                 if(SystemClock.elapsedRealtime()-lastReply>20000){fail(DISCONNECTED);return;}
+                if(desktop()&&surface!=null&&phase==Phase.WATCH&&readySince!=0){
+                    long delay=SystemClock.elapsedRealtime()-Math.max(readySince,lastPaint);
+                    if(delay>4300&&!compatibility&&adaptive())fallback();
+                    if(delay>14000){fail("Не пришло изображение с ПК. Проверьте дисплей в менеджере мониторов flowly и подключитесь заново.");return;}
+                }
                 link.signal(Link.PING);
                 SystemClock.sleep(1800);
             }
@@ -499,16 +566,33 @@ final class Session {
                     }
                     continue;
                 }
+                if(type==Link.DESKTOP_START&&adaptive()&&width==0){
+                    int w=d.readInt(),h=d.readInt();
+                    if(w<32||h<32||w>2048||h>2048||w*h>2304000)throw new IOException("Bad desktop size");
+                    awaitingPicture=true;
+                    resized(w,h);continue;
+                }
+                if(type==Link.VIDEO_ERROR&&adaptive()){
+                    fail("Windows не удалось получить изображение. Проверьте, что экран включён и сеанс Windows разблокирован.");return;
+                }
+                if(type==Link.STILL&&adaptive()&&width>0){
+                    int size=d.readInt();
+                    if(size<=0||size>Link.MAX_FRAME)throw new IOException("Bad image size");
+                    if(buffer.length<size)buffer=new byte[size];
+                    d.readFully(buffer,0,size);picture(player,buffer,size);continue;
+                }
                 if(type==Link.MONITOR_ERROR&&extended){
                     fail("Второй экран недоступен. На ПК откройте настройки flowly → Второй монитор. Проверьте драйвер и режим «Расширить».");return;
                 }
                 if(type==Link.DENY){fail("На другом устройстве отклонили запрос на показ экрана.");return;}
                 if(type==Link.END){fail(ENDED);return;}
+                if(compatibility)throw new IOException("Unexpected codec change");
                 if(type==Link.CONFIG){
                     inputGrant=0;
                     int w=d.readInt(),h=d.readInt();
                     if(w<32||h<32||w>2048||h>2048||w*h>2304000)throw new IOException("Bad size");
                     byte[] csd0=parameter(d),csd1=parameter(d);
+                    if(desktop()){awaitingPicture=true;readySince=SystemClock.elapsedRealtime();}
                     resized(w,h);
                     player.prepare(w,h,csd0,csd1);
                     continue;

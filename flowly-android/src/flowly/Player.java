@@ -33,7 +33,13 @@ final class Player {
                     format.setInteger(MediaFormat.KEY_LOW_LATENCY,1);
             }catch(RuntimeException ignored){}
         }
-        decoder.configure(format,display,null,0);decoder.start();
+        decoder.configure(format,display,null,0);
+        if(session.desktop()){
+            decoder.setOnFrameRenderedListener((source,pts,nanos)->{
+                if(codec==source&&!session.closed&&session.surfaceEpoch==epoch&&display.isValid())session.painted();
+            },Session.main);
+        }
+        decoder.start();
         renderer=new Thread(()->{
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
             try{
@@ -42,7 +48,7 @@ final class Player {
                     if(idx>=0){
                         boolean render=session.surfaceEpoch==epoch&&display.isValid();
                         decoder.releaseOutputBuffer(idx,render);
-                        if(render)session.videoStarted();
+                        if(render&&!session.desktop())session.videoStarted();
                     }
                 }
             }catch(Exception e){if(codec==decoder&&session.surfaceEpoch==epoch)restart=true;}
@@ -54,6 +60,7 @@ final class Player {
     }
     void put(byte[] data,int size,long pts,int flags){
         idle();
+        if(session.desktop()&&session.surface==null&&(flags&MediaCodec.BUFFER_FLAG_KEY_FRAME)!=0)session.waitForSurface();
         int epoch=session.surfaceEpoch;
         Surface display=session.surface;
         if(format==null||display==null||!display.isValid()||session.closed)return;
@@ -73,6 +80,7 @@ final class Player {
             release();
             if(epoch!=session.surfaceEpoch||!display.isValid()||session.closed)return;
             Log.w("Pereliv","Decoder",e);
+            if(session.adaptive()){session.fallback();return;}
             if(++errors>=4)session.fail("Не удалось восстановить изображение. Попробуйте качество «Лёгкое».");
             else session.signalDisplay();
         }

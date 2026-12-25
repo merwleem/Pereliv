@@ -14,6 +14,11 @@ public final class MonitorActivity extends Activity implements SurfaceHolder.Cal
     private Session session;
     private FrameLayout stage;
     private SurfaceView video;
+    private ImageView image;
+    void picture(Bitmap frame){
+        if(!valid()||image==null)return;
+        image.setImageBitmap(frame);session.painted();
+    }
     private TextView status;
     private boolean resumed,started;
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
@@ -38,6 +43,8 @@ public final class MonitorActivity extends Activity implements SurfaceHolder.Cal
         stage=new FrameLayout(this);stage.setBackgroundColor(Color.BLACK);
         video=new SurfaceView(this);video.setSecure(true);video.getHolder().addCallback(this);
         stage.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        stage.addView(image,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         stage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fit());
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setGravity(Gravity.CENTER);
         box.addView(new Art(this,Art.PULSE,0xffd0f68b),new LinearLayout.LayoutParams(dp(84),dp(84)));
@@ -65,7 +72,8 @@ public final class MonitorActivity extends Activity implements SurfaceHolder.Cal
         int w=Math.round(scale*session.width),h=Math.round(scale*session.height);
         FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)video.getLayoutParams();
         if(p.width!=w||p.height!=h){p.width=w;p.height=h;video.setLayoutParams(p);}
-        ((View)status.getParent()).setVisibility(View.GONE);
+        if(session.awaitingPicture)status.setText("Получаем изображение с ПК…");
+        ((View)status.getParent()).setVisibility(session.awaitingPicture?View.VISIBLE:View.GONE);
     }
     @Override public void surfaceCreated(SurfaceHolder holder){
         if(valid()){session.attach(holder.getSurface());ready();}

@@ -14,7 +14,8 @@ import javax.net.ssl.*;
 final class Link implements Closeable {
     static final int MAGIC=0x50524c31, MAX_FRAME=6*1024*1024;
     static final int PING=1, WAIT=2, CONFIG=3, FRAME=4, DENY=5, END=6, CANCEL=7, CONTROL=8, GESTURE=9, AUDIO=10, HIDE=11, SHOW=12,
-            MIRROR=13, EXTEND=14, MONITOR_ERROR=15;
+            MIRROR=13, EXTEND=14, MONITOR_ERROR=15, DESKTOP_START=16, PAINTED=17, COMPAT=18,
+            STILL=19, IDENTIFY=20, VIDEO_ERROR=21;
     // v1.0 removes all control characters from the authenticated name field.
     // These two extension bytes therefore also work with view-only v1.0 peers.
     private static final String V11="\036\002";
@@ -146,7 +147,15 @@ final class Link implements Closeable {
     // Keep the old suffix intact so pre-2.10 peers still recognise video and control.
     private static final String V210="\030\016"+V21;
     private static final String V211="\027\017"+V210;
-    boolean desktopModes,identities;
+    private static final String V212="\026\020"+V211;
+    boolean desktopModes,identities,adaptive;
+    synchronized void desktopStart(int w,int h)throws IOException{
+        out.writeByte(DESKTOP_START);out.writeInt(w);out.writeInt(h);out.flush();
+    }
+    synchronized void still(byte[] jpg)throws IOException{
+        if(jpg.length<1||jpg.length>MAX_FRAME)throw new IOException("Image size");
+        out.writeByte(STILL);out.writeInt(jpg.length);out.write(jpg);out.flush();
+    }
     String peerId="";
     final Set<String> matches=new TreeSet<>();
 
@@ -196,7 +205,7 @@ final class Link implements Closeable {
     }
     String peerType="";
     String names(String name) throws IOException {
-        byte[] b=(name+V211).getBytes("UTF-8");
+        byte[] b=(name+V212).getBytes("UTF-8");
         out.writeShort(b.length);
         out.write(b);
         out.flush();
@@ -206,6 +215,7 @@ final class Link implements Closeable {
         in.readFully(b);
         String rawName=new String(b,"UTF-8");
         peerType=rawName.startsWith("\u200b")?"pc":rawName.startsWith("\u200c")?"tablet":rawName.startsWith("\u200d")?"phone":"";
+        adaptive=rawName.endsWith(V212);
         identities=rawName.endsWith(V211);
         desktopModes=rawName.endsWith(V210);
         resumeVideo=rawName.endsWith(V21);

@@ -137,16 +137,57 @@ final class Media {
         Rectangle screen=f.display==null?new Rectangle(0,0,dm.getWidth(),dm.getHeight()):f.display.area;
         int sw=screen.width,sh=screen.height;
         int limit=new int[]{960,1280,1920}[App.pref.getInt("quality",1)];
-        double ratio=Math.min(1,limit/(double)Math.max(sw,sh));
+        if(f.adaptive)limit=Math.min(limit,Math.max(640,f.clientWidth));
+        double ratio=Math.min(Math.sqrt(2304000.0/sw/sh),Math.min(1,limit/(double)Math.max(sw,sh)));
         width=Math.max(32,(int)(sw*ratio)/2*2);height=Math.max(32,(int)(sh*ratio)/2*2);
         target=new int[]{60,30,20,45}[App.pref.getInt("fps",0)];
         if(f.sound)work(()->Loopback.capture(f));
-        boolean single=GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length==1;
-        if(!f.extended&&single&&App.pref.getBoolean("dxgi",true)){
-            try{capturePipe(true,sw,sh);}catch(IOException e){if(shown||f.closed)throw e;}
+        if(f.adaptive){
+            f.lastPaint=System.nanoTime();
+            f.link.desktopStart(width,height);
+            work(()->{
+                while(!f.closed&&!f.compatibility){
+                    try{Thread.sleep(500);}catch(InterruptedException ignored){return;}
+                    if(!f.paused&&System.nanoTime()-f.lastPaint>5500000000L)f.fallback();
+                }
+            });
         }
-        if(!shown&&!f.closed)capturePipe(false,sw,sh);
+        try{
+            boolean single=GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length==1;
+            if(!f.compatibility&&!f.extended&&single&&App.pref.getBoolean("dxgi",true)){
+                try{capturePipe(true,sw,sh);}catch(IOException e){if(shown||f.closed)throw e;}
+            }
+            if(!shown&&!f.closed&&!f.compatibility)capturePipe(false,sw,sh);
+        }catch(IOException ex){if(!f.adaptive||f.closed)throw ex;}
+        if(f.adaptive&&!f.closed){
+            f.compatibility=true;
+            try{compatible(sw,sh);}
+            catch(IOException|RuntimeException|LinkageError failure){
+                if(!f.closed){
+                    try{f.link.signal(Link.VIDEO_ERROR);}catch(IOException ignored){}
+                    f.stop("Не удалось получить изображение. Проверьте дисплей и разблокируйте Windows.");
+                }
+            }
+        }
         if(!f.closed)f.stop("Не удалось продолжить захват экрана. Выберите другой режим в настройках.");
+    }
+    void compatible(int sw,int sh)throws Exception{
+        f.status("Совместимый режим  ·  "+width+" × "+height);
+        validateDisplay();
+        try(DesktopFrames capture=new DesktopFrames(f.display,sw,sh,width,height)){
+            while(!f.closed){
+                if(f.paused){Thread.sleep(100);continue;}
+                long start=System.nanoTime();
+                validateDisplay();
+                byte[] frame=capture.next();
+                validateDisplay();
+                if(f.closed||f.paused)continue;
+                f.link.still(frame);
+                if(!shown){shown=true;f.publishControl();}
+                long left=1000/Math.min(15,target)-(System.nanoTime()-start)/1000000;
+                if(left>0)Thread.sleep(left);
+            }
+        }
     }
     void capturePipe(boolean gpu,int sw,int sh)throws Exception{
         dxgi=gpu;
@@ -162,6 +203,7 @@ final class Media {
             "-x264-params","aud=1:repeat-headers=1:keyint="+Math.max(10,target/2)+":scenecut=0:bframes=0",
             "-flush_packets","1","-f","h264","pipe:1");
         Process p=run(cmd.toArray(String[]::new));
+        if(f.compatibility){p.destroyForcibly();return;}
         if(gpu)work(()->{
             try{Thread.sleep(4000);}catch(InterruptedException ignored){}
             if(!shown&&f.process==p)p.destroyForcibly();
@@ -169,7 +211,7 @@ final class Media {
         try(InputStream stream=p.getInputStream()){
             byte[] buf=new byte[Link.MAX_FRAME],chunk=new byte[65536];int n=0,zeros=0;boolean header=false;
             int len;
-            while(!f.closed&&(len=stream.read(chunk))!=-1){
+            while(!f.closed&&!f.compatibility&&(len=stream.read(chunk))!=-1){
                 for(int j=0;j<len;j++){
                     int v=chunk[j]&255;
                     if(header&&(v&31)==9&&n>6){
@@ -182,13 +224,17 @@ final class Media {
             }
         }finally{p.destroyForcibly();}
     }
-    boolean needKey=true;
-    void accessUnit(byte[] a,int n)throws Exception{
+    volatile boolean needKey=true;
+    void validateDisplay()throws IOException{
         // Never allow a changed desktop layout to silently substitute a physical screen.
         if(f.display!=null&&!f.display.valid()){
             try{f.link.signal(Link.MONITOR_ERROR);}finally{f.stop("Изменились параметры второго монитора. Подключитесь ещё раз.");}
             throw new IOException("Display changed");
         }
+    }
+    void accessUnit(byte[] a,int n)throws Exception{
+        validateDisplay();
+        if(f.compatibility)return;
         int pos=-1,kind=-1;byte[] sps=null,pps=null;boolean key=false;
         for(int i=0;i<=n;i++){
             if(i==n||i+3<n&&a[i]==0&&a[i+1]==0&&a[i+2]==1){
