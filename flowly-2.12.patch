@@ -1,0 +1,1296 @@
+diff --git a/README.md b/README.md
+index c943b47..b42f195 100644
+--- a/README.md
++++ b/README.md
+@@ -2,11 +2,11 @@
+ 
+ Хочешь показать фото с телефона на большом экране или скинуть видео на ноутбук? Открой «flowly» на обоих устройствах и выбери второе в списке рядом. Можно просто смотреть трансляцию или разрешить управление — например, чтобы листать фотографии на телефоне мышкой с ПК.
+ 
+-## Скачать flowly 2.11
++## Скачать flowly 2.12
+ 
+-[Android 8+ · APK](https://github.com/merwleem/flowly/releases/download/v2.11/flowly-2.11.apk) · [Windows 10/11 x64 · EXE](https://github.com/merwleem/flowly/releases/download/v2.11/flowly-2.11-Windows-x64-Setup.exe)
++[Android 8+ · APK](https://github.com/merwleem/flowly/releases/download/v2.12/flowly-2.12.apk) · [Windows 10/11 x64 · EXE](https://github.com/merwleem/flowly/releases/download/v2.12/flowly-2.12-Windows-x64-Setup.exe)
+ 
+-На Android версия 2.11 устанавливается отдельно от 2.9 и 2.10 Preview. Перед запуском закрой старую версию на всех устройствах, чтобы сетевые порты были свободны. Для перехода один раз создай пару заново. С этого выпуска у Android постоянный пакет и сертификат.
++Обнови оба устройства. На Android можно установить APK поверх 2.11. При переходе с 2.9 и 2.10 Preview закрой старую версию и один раз создай пару заново.
+ 
+ ## Подключение без кода
+ 
+@@ -18,13 +18,15 @@
+ 
+ ## Планшет или телефон как второй монитор
+ 
+-В flowly 2.11 запроси экран компьютера на Android. Выбери режим и подтверди подключение на ПК.
++В flowly 2.12 запроси экран компьютера на Android. Выбери режим и подтверди подключение на ПК.
+ 
+-- **Демонстрация экрана** повторяет основной дисплей. Подойдёт, чтобы показать презентацию.
++- **Повтор экрана** повторяет основной дисплей. Подойдёт, чтобы показать презентацию.
+ - **Второй монитор** расширяет рабочий стол Windows по Wi-Fi. Перетащи на планшет окно с заметками или чатом. Можно выделить окно и нажать **Win + Shift + →**, если планшет справа.
+ 
+ Для второго режима нажми **Установить драйвер второго монитора** в конце установки flowly или в настройках ПК. В комплекте [Virtual Display Driver 26.12.3](https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3). Этот шаг требует прав администратора. В параметрах дисплея Windows оставь основным экран ноутбука, выбери **Расширить** и расположи виртуальный монитор с нужной стороны. Если при подключении монитор был включён, он и после сеанса останется включённым. Ссылки на драйвер и параметры дисплея есть в настройках flowly на ПК.
+ 
++Если доступно несколько виртуальных экранов, выбери нужный в **Настройки → Менеджер мониторов** на ПК. На планшете нажми **Определить монитор** в меню просмотра. Если декодер не показывает кадры, flowly сам перейдёт на JPEG. Включить совместимый режим вручную можно при подключении и во время просмотра.
++
+ ## Лицензии и подписи
+ 
+ В настройках открой **О программе**. На Android там доступны тексты лицензий и сертификат установленного APK. На Windows — документы компонентов, цепочка сертификатов каталога драйвера и сведения о подписи. Сам установщик Windows и помощник установки драйвера без подписи Authenticode.
+diff --git a/flowly-android/AndroidManifest.xml b/flowly-android/AndroidManifest.xml
+index 8ef8a64..2cc2278 100644
+--- a/flowly-android/AndroidManifest.xml
++++ b/flowly-android/AndroidManifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    package="ru.merwleem.flowly" android:versionCode="26" android:versionName="2.11">
++    package="ru.merwleem.flowly" android:versionCode="27" android:versionName="2.12">
+     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+     <uses-permission android:name="android.permission.INTERNET"/>
+     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+diff --git a/flowly-android/README.md b/flowly-android/README.md
+index 7dc2bf5..6b01845 100644
+--- a/flowly-android/README.md
++++ b/flowly-android/README.md
+@@ -1,8 +1,8 @@
+-# flowly 2.11
++# flowly 2.12
+ 
+ ## Телефон или планшет как второй экран
+ 
+-Запросите экран ПК с flowly 2.11. «Демонстрация экрана» повторяет основной дисплей. «Второй монитор» показывает отдельный рабочий стол Windows. Для него установите драйвер из комплекта flowly на ПК и задайте режим «Расширить». Разрешение на управление выдаётся отдельно на ПК.
++Запросите экран ПК с flowly 2.12. «Повтор экрана» повторяет основной дисплей. «Второй монитор» показывает отдельный рабочий стол Windows. Для него установите драйвер из комплекта flowly на ПК и задайте режим «Расширить». Разрешение на управление выдаётся отдельно на ПК.
+ 
+ С 2.11 постоянное имя пакета — ru.merwleem.flowly. Старые копии 2.9 и 2.10 Preview устанавливались с другими сертификатами. Закройте их и один раз сохраните доверие на обеих сторонах заново. Ключи установки не переносятся между приложениями.
+ 
+@@ -122,7 +122,7 @@ bash tests/pair.sh
+ bash tests/colors.sh
+ ```
+ 
+-Без переменных подписи создаётся только out/flowly-2.11-unsigned.apk. Для официального APK укажите абсолютные пути KEYSTORE и KS_PASS_FILE к постоянному PKCS12 и файлу с паролем. Псевдоним ключа — flowly. Запустите bash build.sh или отдельно bash sign.sh. Для подписи требуется исходный сертификат из android.sha256. Скрипт не генерирует запасной ключ. Храните резервные копии вне репозитория и отдельно друг от друга. Для собственной независимой сборки используйте свои ключ и идентификатор приложения.
++Без переменных подписи создаётся только out/flowly-2.12-unsigned.apk. Для официального APK укажите абсолютные пути KEYSTORE и KS_PASS_FILE к постоянному PKCS12 и файлу с паролем. Псевдоним ключа — flowly. Запустите bash build.sh или отдельно bash sign.sh. Для подписи требуется исходный сертификат из android.sha256. Скрипт не генерирует запасной ключ. Храните резервные копии вне репозитория и отдельно друг от друга. Для собственной независимой сборки используйте свои ключ и идентификатор приложения.
+ 
+ Тест tests/pair.sh проверяет в локальном соединении имена, коды, передачу блока видео и звука, служебные сообщения управления, формат и координаты жестов, расчёт частоты кадров и остановку счётчика при простое. Отдельно проверяется порядок 60 синтетических видеопакетов с метками времени и 50 блоков стереозвука. Этот тест работает на компьютере и не измеряет скорость кодировщика устройства. Тест tests/colors.sh проверяет контраст девяти пар цветов на 1440 светлых и тёмных палитрах Material. Чтобы проверить обмен пакетами обнаружения, откройте на тестовом эмуляторе экран кода, убедитесь, что выбран нужный ANDROID_SERIAL, и выполните bash tests/discovery.sh. Для этого нужны Android SDK Platform Tools.
+ 
+diff --git a/flowly-android/build.sh b/flowly-android/build.sh
+index fed8fc4..32cb69f 100644
+--- a/flowly-android/build.sh
++++ b/flowly-android/build.sh
+@@ -31,9 +31,9 @@ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target
+ java -Xmx1700m -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 26 --lib "$API" --pg-conf proguard.pro --output "$WORK/dex" "$WORK/code.jar" "$ZX" "$BC" "$WORK/colors.jar"
+ (cd "$WORK/dex" && zip -q "$WORK/app.apk" classes*.dex)
+ "$BT/zipalign" -f -p 4 "$WORK/app.apk" "$WORK/aligned.apk"
+-cp "$WORK/aligned.apk" "$B/flowly-2.11-unsigned.apk"
++cp "$WORK/aligned.apk" "$B/flowly-2.12-unsigned.apk"
+ if [[ -n "${KEYSTORE:-}" ]]; then
+-    bash sign.sh "$B/flowly-2.11-unsigned.apk" "$B/flowly-2.11.apk"
++    bash sign.sh "$B/flowly-2.12-unsigned.apk" "$B/flowly-2.12.apk"
+ else
+     echo "Unsigned APK in $B. Supply the original KEYSTORE to sign the release."
+ fi
+diff --git a/flowly-android/sign.sh b/flowly-android/sign.sh
+index 7a25296..6a6e063 100644
+--- a/flowly-android/sign.sh
++++ b/flowly-android/sign.sh
+@@ -2,8 +2,8 @@
+ # Sign locally with the existing key. This script never generates a replacement.
+ set -euo pipefail
+ root=$(cd "$(dirname "$0")" && pwd)
+-infile="${1:-$root/out/flowly-2.11-unsigned.apk}"
+-outfile="${2:-$root/out/flowly-2.11.apk}"
++infile="${1:-$root/out/flowly-2.12-unsigned.apk}"
++outfile="${2:-$root/out/flowly-2.12.apk}"
+ : "${KEYSTORE:?Provide the original release keystore}" "${KS_PASS_FILE:?Provide the password file}"
+ fingerprint=$(keytool -exportcert -alias flowly -keystore "$KEYSTORE" -storepass:file "$KS_PASS_FILE" | sha256sum | cut -d' ' -f1)
+ if [[ "$fingerprint" != "$(cat "$root/android.sha256")" ]]; then
+diff --git a/flowly-android/src/flowly/Link.java b/flowly-android/src/flowly/Link.java
+index ec9de31..52ad3b7 100644
+--- a/flowly-android/src/flowly/Link.java
++++ b/flowly-android/src/flowly/Link.java
+@@ -14,7 +14,8 @@ import javax.net.ssl.*;
+ final class Link implements Closeable {
+     static final int MAGIC=0x50524c31, MAX_FRAME=6*1024*1024;
+     static final int PING=1, WAIT=2, CONFIG=3, FRAME=4, DENY=5, END=6, CANCEL=7, CONTROL=8, GESTURE=9, AUDIO=10, HIDE=11, SHOW=12,
+-            MIRROR=13, EXTEND=14, MONITOR_ERROR=15;
++            MIRROR=13, EXTEND=14, MONITOR_ERROR=15, DESKTOP_START=16, PAINTED=17, COMPAT=18,
++            STILL=19, IDENTIFY=20, VIDEO_ERROR=21;
+     // v1.0 removes all control characters from the authenticated name field.
+     // These two extension bytes therefore also work with view-only v1.0 peers.
+     private static final String V11="\036\002";
+@@ -146,7 +147,15 @@ final class Link implements Closeable {
+     // Keep the old suffix intact so pre-2.10 peers still recognise video and control.
+     private static final String V210="\030\016"+V21;
+     private static final String V211="\027\017"+V210;
+-    boolean desktopModes,identities;
++    private static final String V212="\026\020"+V211;
++    boolean desktopModes,identities,adaptive;
++    synchronized void desktopStart(int w,int h)throws IOException{
++        out.writeByte(DESKTOP_START);out.writeInt(w);out.writeInt(h);out.flush();
++    }
++    synchronized void still(byte[] jpg)throws IOException{
++        if(jpg.length<1||jpg.length>MAX_FRAME)throw new IOException("Image size");
++        out.writeByte(STILL);out.writeInt(jpg.length);out.write(jpg);out.flush();
++    }
+     String peerId="";
+     final Set<String> matches=new TreeSet<>();
+ 
+@@ -196,7 +205,7 @@ final class Link implements Closeable {
+     }
+     String peerType="";
+     String names(String name) throws IOException {
+-        byte[] b=(name+V211).getBytes("UTF-8");
++        byte[] b=(name+V212).getBytes("UTF-8");
+         out.writeShort(b.length);
+         out.write(b);
+         out.flush();
+@@ -206,6 +215,7 @@ final class Link implements Closeable {
+         in.readFully(b);
+         String rawName=new String(b,"UTF-8");
+         peerType=rawName.startsWith("\u200b")?"pc":rawName.startsWith("\u200c")?"tablet":rawName.startsWith("\u200d")?"phone":"";
++        adaptive=rawName.endsWith(V212);
+         identities=rawName.endsWith(V211);
+         desktopModes=rawName.endsWith(V210);
+         resumeVideo=rawName.endsWith(V21);
+diff --git a/flowly-android/src/flowly/MainActivity.java b/flowly-android/src/flowly/MainActivity.java
+index 5f350cc..04572b3 100644
+--- a/flowly-android/src/flowly/MainActivity.java
++++ b/flowly-android/src/flowly/MainActivity.java
+@@ -50,7 +50,14 @@ public final class MainActivity extends Activity implements Session.Ui {
+     private TextView clock,pinError,resolution;
+     private Art.Pin pin;
+     private EditText ip;
+-    private SurfaceView display;
++    private FrameLayout display;
++    private ImageView still;
++    private TextView pictureStatus;
++    void picture(Session s,Bitmap frame){
++        if(Session.active!=s||watch==null||still==null)return;
++        still.setImageBitmap(frame);
++        s.painted();
++    }
+     private SharedPreferences prefs;
+     private static final int DEVICES=6,MONITOR=7;
+     private String monitorKey="";
+@@ -1493,7 +1500,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
+         section(right,"О программе",20);
+         add(right,option(Art.INFO,"О flowly","Версия, лицензии и сертификат",true,true,this::about),8);
+-        add(right,center("flowly  ·  2.11",14,muted,450),24);
++        add(right,center("flowly  ·  2.12",14,muted,450),24);
+         TextView credit=center("developed by merwleem :P",14,primary,500);
+         credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+         credit.setMinHeight(d(48));
+@@ -1541,7 +1548,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         }catch(Exception e){toast("Не удалось прочитать сертификат приложения");}
+     }
+     private void about(){
+-        sheet("О программе","flowly 2.11  ·  Android\nРазработчик — merwleem",(dlg,col)->{
++        sheet("О программе","flowly 2.12  ·  Android\nРазработчик — merwleem",(dlg,col)->{
+             add(col,button("Сертификат APK",Art.LOCK,primary,onPrimary,this::certificate),18);
+             section(col,"Лицензии и уведомления",20);
+             add(col,option(Art.PALETTE,"Material Components 1.13.0","Color Utilities · Apache 2.0",true,false,
+@@ -1837,10 +1844,16 @@ public final class MainActivity extends Activity implements Session.Ui {
+     private void desktopMode(Session s){
+         scaffold(false,false);
+         title("Как подключиться?", "Компьютер «"+s.peer+"»",Art.PC);
+-        add(right,button("Демонстрация экрана",Art.CAST,primary,onPrimary,()->s.chooseDisplay(false)),wide?0:24);
++        add(right,button("Повтор экрана",Art.CAST,primary,onPrimary,()->s.chooseDisplay(false)),wide?0:24);
+         add(right,text("Смотрите то же, что на основном экране компьютера.",15,muted,400),8);
+         add(right,button("Второй монитор",Art.TV,tonal,onTonal,()->s.chooseDisplay(true)),24);
+-        add(right,text("Расширьте рабочий стол Windows и перетаскивайте сюда окна. На ПК нужен Virtual Display Driver.",15,muted,400),8);
++        add(right,text("Отдельный рабочий стол Windows. Перетащите сюда окно с ПК. Для этого режима нужен Virtual Display Driver из комплекта flowly.",15,muted,400),8);
++        if(s.adaptive()){
++            boolean compat=prefs.getBoolean("pcCompatible",false);
++            add(right,toggle(Art.SLIDERS,"Совместимый режим","Если вместо рабочего стола чёрный экран. Частота кадров будет ниже.",compat,()->{
++                prefs.edit().putBoolean("pcCompatible",!compat).apply();redraw();
++            }),18);
++        }
+         add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),24);
+     }
+     private void waiting(Session s){
+@@ -1953,8 +1966,12 @@ public final class MainActivity extends Activity implements Session.Ui {
+         driving=false;wheelUsed=false;manualRotation=false;inputSeen=false;
+         watch=new FrameLayout(this);watch.setBackgroundColor(Color.BLACK);
+         root.addView(watch,new FrameLayout.LayoutParams(MATCH,MATCH));
+-        display=new SurfaceView(this);
+-        display.getHolder().addCallback(new SurfaceHolder.Callback(){
++        display=new FrameLayout(this);
++        SurfaceView videoSurface=new SurfaceView(this);
++        display.addView(videoSurface,new FrameLayout.LayoutParams(MATCH,MATCH));
++        still=new ImageView(this);still.setScaleType(ImageView.ScaleType.FIT_XY);
++        display.addView(still,new FrameLayout.LayoutParams(MATCH,MATCH));
++        videoSurface.getHolder().addCallback(new SurfaceHolder.Callback(){
+             public void surfaceCreated(SurfaceHolder holder){
+                 s.attach(holder.getSurface());
+                 if(Build.VERSION.SDK_INT>=30)try{
+@@ -1967,6 +1984,11 @@ public final class MainActivity extends Activity implements Session.Ui {
+             }
+         });
+         watch.addView(display,new FrameLayout.LayoutParams(MATCH,MATCH,Gravity.CENTER));
++        if(s.desktop()){
++            pictureStatus=center(s.extended?"Подключаем второй монитор…":"Получаем изображение с ПК…",16,Color.WHITE,500);
++            pictureStatus.setBackground(round(overlayPanel,24));pad(pictureStatus,18,14);
++            watch.addView(pictureStatus,new FrameLayout.LayoutParams(WRAP,WRAP,Gravity.CENTER));
++        }
+         watch.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot)fitVideo();});
+         watch.setOnClickListener(v->{wheelUsed=true;fullscreen(!full);});
+         watch.setMotionEventSplittingEnabled(false);
+@@ -2003,7 +2025,9 @@ public final class MainActivity extends Activity implements Session.Ui {
+         controlBar(s);
+         appear(topWatch,-18,0,.96f);appear(controls,24,55,.94f);
+         if(s.inputGrant!=0)inputChanged();
+-        if(s.desktop()&&!prefs.getBoolean("pcGuide23",false))watch.post(()->showDesktopGuide(s));
++        if(s.desktop())watch.postDelayed(()->{
++            if(s.inputGrant!=0&&!s.awaitingPicture&&!prefs.getBoolean("pcGuide23",false))showDesktopGuide(s);
++        },3500);
+         watch.postDelayed(()->{if(Session.active==s&&s.phase==WATCH&&!full&&!wheelUsed)fullscreen(true);},5600);
+         watch.post(this::resized);
+     }
+@@ -2047,6 +2071,12 @@ public final class MainActivity extends Activity implements Session.Ui {
+                 }
+                 add(col,positions,14);
+             }
++            if(s.adaptive()&&s.extended)add(col,button("Определить монитор",Art.TV,tonal,onTonal,()->{
++                dlg.dismiss();s.command(Link.IDENTIFY);
++            }),10);
++            if(s.adaptive()&&!s.compatibility)add(col,button("Перейти в совместимый режим",Art.SLIDERS,tonal,onTonal,()->{
++                dlg.dismiss();s.fallback();
++            }),10);
+             if(s.desktop())add(col,button("Жесты для ПК",Art.HELP,tonal,onTonal,()->{dlg.dismiss();showDesktopGuide(s);}),10);
+             if(s.remoteAudio)add(col,button(s.muted?"Включить звук":"Выключить звук",s.muted?Art.SOUND:Art.MUTE,tonal,onTonal,()->{
+                 dlg.dismiss();s.sound.mute(!s.muted);audioChanged();
+@@ -2339,10 +2369,11 @@ public final class MainActivity extends Activity implements Session.Ui {
+     }
+     private void updateStats(Session s,long now){
+         if(resolution==null||s.width<=0||s.height<=0)return;
++        if(pictureStatus!=null)pictureStatus.setVisibility(s.awaitingPicture?View.VISIBLE:View.GONE);
+         int fps=s.counter.fps(now);
+         String rate=fps<0?"":("  ·  "+fps+" к/с");
+         String cap=s.host&&s.encoderFps>0?"  ·  до "+s.encoderFps+" к/с":"";
+-        String info=s.width+" × "+s.height+rate+cap;
++        String info=s.width+" × "+s.height+rate+cap+(s.compatibility?"  ·  JPEG":"");
+         if(!info.contentEquals(resolution.getText()))resolution.setText(info);
+     }
+     private boolean sliding;
+@@ -2354,7 +2385,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         int gap=watch.getWidth()-display.getWidth();
+         float delta=from-(dock<0?0:dock>0?gap:gap/2);
+         if(Math.abs(delta)<1)return;
+-        SurfaceView video=display;
++        View video=display;
+         sliding=true;
+         video.setTranslationX(delta);
+         video.animate().translationX(0).setStartDelay(0).setDuration(320)
+@@ -2472,7 +2503,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         int savedScroll=entering||pageScroll==null?0:pageScroll.getScrollY();
+         lastScreen=screen;pageScroll=null;
+         root.removeAllViews();
+-        pin=null;ip=null;clock=null;resolution=null;watch=null;display=null;controls=null;topWatch=null;navigation=null;floating=null;soundControl=null;
++        pin=null;ip=null;clock=null;resolution=null;watch=null;display=null;still=null;pictureStatus=null;controls=null;topWatch=null;navigation=null;floating=null;soundControl=null;
+         colors();systemBars(watching);inset();
+         if((s!=null&&!s.closed)||(drop!=null&&!drop.stopped))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+diff --git a/flowly-android/src/flowly/MonitorActivity.java b/flowly-android/src/flowly/MonitorActivity.java
+index 03071f9..89fdd07 100644
+--- a/flowly-android/src/flowly/MonitorActivity.java
++++ b/flowly-android/src/flowly/MonitorActivity.java
+@@ -14,6 +14,11 @@ public final class MonitorActivity extends Activity implements SurfaceHolder.Cal
+     private Session session;
+     private FrameLayout stage;
+     private SurfaceView video;
++    private ImageView image;
++    void picture(Bitmap frame){
++        if(!valid()||image==null)return;
++        image.setImageBitmap(frame);session.painted();
++    }
+     private TextView status;
+     private boolean resumed,started;
+     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
+@@ -38,6 +43,8 @@ public final class MonitorActivity extends Activity implements SurfaceHolder.Cal
+         stage=new FrameLayout(this);stage.setBackgroundColor(Color.BLACK);
+         video=new SurfaceView(this);video.setSecure(true);video.getHolder().addCallback(this);
+         stage.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
++        image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
++        stage.addView(image,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+         stage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fit());
+         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setGravity(Gravity.CENTER);
+         box.addView(new Art(this,Art.PULSE,0xffd0f68b),new LinearLayout.LayoutParams(dp(84),dp(84)));
+@@ -65,7 +72,8 @@ public final class MonitorActivity extends Activity implements SurfaceHolder.Cal
+         int w=Math.round(scale*session.width),h=Math.round(scale*session.height);
+         FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)video.getLayoutParams();
+         if(p.width!=w||p.height!=h){p.width=w;p.height=h;video.setLayoutParams(p);}
+-        ((View)status.getParent()).setVisibility(View.GONE);
++        if(session.awaitingPicture)status.setText("Получаем изображение с ПК…");
++        ((View)status.getParent()).setVisibility(session.awaitingPicture?View.VISIBLE:View.GONE);
+     }
+     @Override public void surfaceCreated(SurfaceHolder holder){
+         if(valid()){session.attach(holder.getSurface());ready();}
+diff --git a/flowly-android/src/flowly/Player.java b/flowly-android/src/flowly/Player.java
+index fa2b384..6ba8bc0 100644
+--- a/flowly-android/src/flowly/Player.java
++++ b/flowly-android/src/flowly/Player.java
+@@ -33,7 +33,13 @@ final class Player {
+                     format.setInteger(MediaFormat.KEY_LOW_LATENCY,1);
+             }catch(RuntimeException ignored){}
+         }
+-        decoder.configure(format,display,null,0);decoder.start();
++        decoder.configure(format,display,null,0);
++        if(session.desktop()){
++            decoder.setOnFrameRenderedListener((source,pts,nanos)->{
++                if(codec==source&&!session.closed&&session.surfaceEpoch==epoch&&display.isValid())session.painted();
++            },Session.main);
++        }
++        decoder.start();
+         renderer=new Thread(()->{
+             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
+             try{
+@@ -42,7 +48,7 @@ final class Player {
+                     if(idx>=0){
+                         boolean render=session.surfaceEpoch==epoch&&display.isValid();
+                         decoder.releaseOutputBuffer(idx,render);
+-                        if(render)session.videoStarted();
++                        if(render&&!session.desktop())session.videoStarted();
+                     }
+                 }
+             }catch(Exception e){if(codec==decoder&&session.surfaceEpoch==epoch)restart=true;}
+@@ -54,6 +60,7 @@ final class Player {
+     }
+     void put(byte[] data,int size,long pts,int flags){
+         idle();
++        if(session.desktop()&&session.surface==null&&(flags&MediaCodec.BUFFER_FLAG_KEY_FRAME)!=0)session.waitForSurface();
+         int epoch=session.surfaceEpoch;
+         Surface display=session.surface;
+         if(format==null||display==null||!display.isValid()||session.closed)return;
+@@ -73,6 +80,7 @@ final class Player {
+             release();
+             if(epoch!=session.surfaceEpoch||!display.isValid()||session.closed)return;
+             Log.w("Pereliv","Decoder",e);
++            if(session.adaptive()){session.fallback();return;}
+             if(++errors>=4)session.fail("Не удалось восстановить изображение. Попробуйте качество «Лёгкое».");
+             else session.signalDisplay();
+         }
+diff --git a/flowly-android/src/flowly/Release.java b/flowly-android/src/flowly/Release.java
+index 373a0d1..00e8389 100644
+--- a/flowly-android/src/flowly/Release.java
++++ b/flowly-android/src/flowly/Release.java
+@@ -14,7 +14,7 @@ final class Release {
+             URL u=new URL(url);String host=u.getHost();
+             if(!u.getProtocol().equals("https")||!(host.equals("github.com")||host.equals("api.github.com")||host.endsWith(".githubusercontent.com")))throw new IOException();
+             HttpURLConnection c=(HttpURLConnection)u.openConnection();
+-            c.setRequestProperty("User-Agent","flowly/2.11");c.setInstanceFollowRedirects(false);
++            c.setRequestProperty("User-Agent","flowly/2.12");c.setInstanceFollowRedirects(false);
+             c.setConnectTimeout(10000);c.setReadTimeout(25000);
+             int code=c.getResponseCode();
+             if(code==200)return c.getInputStream();
+@@ -37,7 +37,7 @@ final class Release {
+     static Release parse(String json,boolean pc)throws IOException{
+         String tag=field(json,"tag_name");
+         if(!tag.matches("v[0-9]{1,5}([.][0-9]{1,5}){1,2}"))return null;
+-        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,11,0};
++        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,12,0};
+         for(int i=0;i<3;i++){int n=i<a.length?Integer.parseInt(a[i]):0;if(n>base[i])break;if(n<base[i]||i==2)return null;}
+         String file="flowly-"+v+(pc?"-Windows-x64-Setup.exe":".apk");
+         Matcher m=Pattern.compile("\"name\"\\s*:\\s*\""+Pattern.quote(file)+"\"").matcher(json);
+diff --git a/flowly-android/src/flowly/Session.java b/flowly-android/src/flowly/Session.java
+index 26cf2a8..fc1d535 100644
+--- a/flowly-android/src/flowly/Session.java
++++ b/flowly-android/src/flowly/Session.java
+@@ -29,7 +29,48 @@ final class Session {
+     final boolean host;
+     final long id=Lan.rng.nextLong();
+     volatile Phase phase;
+-    volatile boolean extended;
++    volatile boolean extended,compatibility,awaitingPicture;
++    volatile long lastPaint;
++    private volatile long lastAck,readySince;
++    boolean adaptive(){return desktop()&&link.adaptive;}
++    void command(int command){
++        if(!adaptive()||closed)return;
++        Lan.work("display-feedback",()->{try{if(!closed)link.signal(command);}catch(IOException ignored){}});
++    }
++    void fallback(){
++        if(!adaptive()||compatibility||closed)return;
++        awaitingPicture=true;command(Link.COMPAT);
++    }
++    void painted(){
++        long now=SystemClock.elapsedRealtime();
++        lastPaint=now;
++        if(awaitingPicture){
++            awaitingPicture=false;
++            post(()->{if(monitor){if(window!=null)window.fit();}else if(ui!=null)ui.resized();});
++        }
++        if(adaptive()&&(lastAck==0||now-lastAck>750)){
++            lastAck=now;command(Link.PAINTED);
++        }
++        videoStarted();
++    }
++    private final java.util.concurrent.atomic.AtomicBoolean drawing=new java.util.concurrent.atomic.AtomicBoolean();
++    private void picture(Player player,byte[] buf,int count)throws IOException{
++        if(!compatibility){player.release();compatibility=true;awaitingPicture=true;lastAck=0;readySince=SystemClock.elapsedRealtime();}
++        if(surface==null||!drawing.compareAndSet(false,true))return;
++        int epoch=surfaceEpoch;
++        android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
++        bounds.inJustDecodeBounds=true;
++        android.graphics.BitmapFactory.decodeByteArray(buf,0,count,bounds);
++        if(bounds.outWidth!=width||bounds.outHeight!=height)throw new IOException("Unexpected monitor size");
++        android.graphics.Bitmap frame=android.graphics.BitmapFactory.decodeByteArray(buf,0,count);
++        if(frame==null)throw new IOException("Bad desktop image");
++        main.post(()->{
++            drawing.set(false);
++            if(closed||active!=this||epoch!=surfaceEpoch||surface==null)return;
++            if(monitor){if(window!=null)window.picture(frame);}
++            else if(ui instanceof MainActivity)((MainActivity)ui).picture(this,frame);
++        });
++    }
+     private final java.util.concurrent.CountDownLatch modeChosen=new java.util.concurrent.CountDownLatch(1);
+     void chooseDisplay(boolean extend){
+         if(closed||phase!=Phase.DESKTOP||modeChosen.getCount()==0)return;
+@@ -73,14 +114,22 @@ final class Session {
+     volatile boolean hidden,requestFrame;
+     void attach(Surface value){
+         if(closed||surface==value)return;
+-        surface=value;surfaceEpoch++;signalDisplay();
++        surface=value;surfaceEpoch++;
++        if(desktop()){
++            awaitingPicture=true;lastPaint=lastAck=0;readySince=SystemClock.elapsedRealtime();
++            synchronized(this){notifyAll();}
++        }
++        signalDisplay();
++    }
++    synchronized void waitForSurface(){
++        if(surface==null&&!closed)try{wait(1900);}catch(InterruptedException e){Thread.currentThread().interrupt();}
+     }
+     void detach(Surface value){
+         if(surface==value){surface=null;surfaceEpoch++;signalDisplay();}
+     }
+     void signalDisplay(){
+         Link ch=link;
+-        if(ch==null||!ch.resumeVideo||closed||host)return;
++        if(ch==null||!ch.resumeVideo||closed||host||phase!=Phase.WATCH)return;
+         Lan.work("display-state",()->{
+             synchronized(ch){
+                 if(closed)return;
+@@ -281,6 +330,10 @@ final class Session {
+             if(!host&&phase==Phase.PENDING){
+                 liveAt=SystemClock.elapsedRealtime();
+                 change(Phase.WATCH);
++                if(surface!=null){
++                    readySince=SystemClock.elapsedRealtime();
++                    signalDisplay();
++                }
+             } else if(monitor){if(window!=null)window.fit();}else if(ui!=null)ui.resized();
+         });
+     }
+@@ -446,7 +499,16 @@ final class Session {
+                     }
+                     if(closed)return;
+                 }
+-                link.signal(extended?Link.EXTEND:Link.MIRROR);
++                synchronized(link){
++                    link.out.writeByte(extended?Link.EXTEND:Link.MIRROR);
++                    if(link.adaptive){
++                        android.util.DisplayMetrics dm=app.getResources().getDisplayMetrics();
++                        link.out.writeInt(Math.max(dm.widthPixels,dm.heightPixels));
++                        link.out.writeInt(Math.min(dm.widthPixels,dm.heightPixels));
++                        link.out.writeBoolean(History.prefs(app).getBoolean("pcCompatible",false));
++                    }
++                    link.out.flush();
++                }
+             }
+             lastReply=SystemClock.elapsedRealtime();
+             post(()->{change(Phase.PENDING);ViewerService.keep(this);});
+@@ -466,6 +528,11 @@ final class Session {
+         try{
+             while(!closed){
+                 if(SystemClock.elapsedRealtime()-lastReply>20000){fail(DISCONNECTED);return;}
++                if(desktop()&&surface!=null&&phase==Phase.WATCH&&readySince!=0){
++                    long delay=SystemClock.elapsedRealtime()-Math.max(readySince,lastPaint);
++                    if(delay>4300&&!compatibility&&adaptive())fallback();
++                    if(delay>14000){fail("Не пришло изображение с ПК. Проверьте дисплей в менеджере мониторов flowly и подключитесь заново.");return;}
++                }
+                 link.signal(Link.PING);
+                 SystemClock.sleep(1800);
+             }
+@@ -499,16 +566,33 @@ final class Session {
+                     }
+                     continue;
+                 }
++                if(type==Link.DESKTOP_START&&adaptive()&&width==0){
++                    int w=d.readInt(),h=d.readInt();
++                    if(w<32||h<32||w>2048||h>2048||w*h>2304000)throw new IOException("Bad desktop size");
++                    awaitingPicture=true;
++                    resized(w,h);continue;
++                }
++                if(type==Link.VIDEO_ERROR&&adaptive()){
++                    fail("Windows не удалось получить изображение. Проверьте, что экран включён и сеанс Windows разблокирован.");return;
++                }
++                if(type==Link.STILL&&adaptive()&&width>0){
++                    int size=d.readInt();
++                    if(size<=0||size>Link.MAX_FRAME)throw new IOException("Bad image size");
++                    if(buffer.length<size)buffer=new byte[size];
++                    d.readFully(buffer,0,size);picture(player,buffer,size);continue;
++                }
+                 if(type==Link.MONITOR_ERROR&&extended){
+                     fail("Второй экран недоступен. На ПК откройте настройки flowly → Второй монитор. Проверьте драйвер и режим «Расширить».");return;
+                 }
+                 if(type==Link.DENY){fail("На другом устройстве отклонили запрос на показ экрана.");return;}
+                 if(type==Link.END){fail(ENDED);return;}
++                if(compatibility)throw new IOException("Unexpected codec change");
+                 if(type==Link.CONFIG){
+                     inputGrant=0;
+                     int w=d.readInt(),h=d.readInt();
+                     if(w<32||h<32||w>2048||h>2048||w*h>2304000)throw new IOException("Bad size");
+                     byte[] csd0=parameter(d),csd1=parameter(d);
++                    if(desktop()){awaitingPicture=true;readySince=SystemClock.elapsedRealtime();}
+                     resized(w,h);
+                     player.prepare(w,h,csd0,csd1);
+                     continue;
+diff --git a/flowly-android/tests/MonitorTest.java b/flowly-android/tests/MonitorTest.java
+new file mode 100644
+index 0000000..996057a
+--- /dev/null
++++ b/flowly-android/tests/MonitorTest.java
+@@ -0,0 +1,85 @@
++package ru.merwleem.flowly;
++
++import android.app.*;
++import android.content.*;
++import android.graphics.*;
++import android.os.*;
++import android.view.*;
++import android.widget.*;
++import java.io.*;
++import java.net.*;
++import java.util.*;
++import java.util.concurrent.*;
++import java.util.concurrent.atomic.AtomicReference;
++
++public class MonitorTest extends Instrumentation {
++    public void onCreate(Bundle b){super.onCreate(b);start();}
++    static View find(View view,String label){
++        if(label.contentEquals(String.valueOf(view.getContentDescription())))return view;
++        if(view instanceof ViewGroup){
++            ViewGroup group=(ViewGroup)view;
++            for(int i=0;i<group.getChildCount();i++){
++                View found=find(group.getChildAt(i),label);if(found!=null)return found;
++            }
++        }
++        return null;
++    }
++    void test(Activity app,boolean extend)throws Exception{
++        InetAddress local=InetAddress.getByName("127.0.0.1");
++        try(ServerSocket server=new ServerSocket()){
++            server.setReuseAddress(true);server.bind(new InetSocketAddress(local,Lan.PORT));
++            server.setSoTimeout(20000);
++            Session s=new Session(app,false,"123456","127.0.0.1",1);
++            runOnMainSync(s::start);
++            try(Socket peer=server.accept();Link pc=new Link(peer,Lan.identity(),"123456")){
++                pc.tls.setSoTimeout(20000);
++                pc.names("\u200bWindows");
++                pc.screenKey(true,"11111111111111111111111111111111",Collections.emptyMap(),"");
++                pc.signal(Link.WAIT);
++                for(int i=0;i<100&&s.phase!=Session.Phase.DESKTOP;i++)SystemClock.sleep(100);
++                AtomicReference<String> result=new AtomicReference<>("Missing mode chooser");
++                runOnMainSync(()->{
++                    View root=app.getWindow().getDecorView();
++                    View mirror=find(root,"Повтор экрана"),second=find(root,"Второй монитор");
++                    if(mirror!=null&&second!=null&&(extend?second:mirror).performClick())result.set("");
++                });
++                if(!result.get().isEmpty())throw new AssertionError(result.get());
++                if(pc.in.readUnsignedByte()!=(extend?Link.EXTEND:Link.MIRROR))throw new AssertionError("Wrong mode");
++                int w=pc.in.readInt(),h=pc.in.readInt();
++                if(w<h||h<32||pc.in.readBoolean())throw new AssertionError("Wrong display profile");
++                pc.desktopStart(640,360);
++                boolean visible=false,painted=false,fallback=false;
++                Bitmap tile=Bitmap.createBitmap(640,360,Bitmap.Config.ARGB_8888);
++                tile.eraseColor(extend?Color.MAGENTA:Color.GREEN);
++                ByteArrayOutputStream data=new ByteArrayOutputStream();
++                tile.compress(Bitmap.CompressFormat.JPEG,90,data);
++                for(int i=0;i<22&&!painted;i++){
++                    int event=pc.in.readUnsignedByte();
++                    if(event==Link.PING)pc.signal(Link.PING);
++                    else if(event==Link.SHOW)visible=true;
++                    else if(event==Link.COMPAT){fallback=true;pc.still(data.toByteArray());}
++                    else if(event==Link.PAINTED)painted=true;
++                    else if(event!=Link.HIDE)throw new AssertionError("Unexpected packet "+event);
++                }
++                if(!visible||!fallback||!painted||!s.compatibility||s.extended!=extend)throw new AssertionError("No first frame");
++                SystemClock.sleep(850);
++                Bitmap screen=getUiAutomation().takeScreenshot();
++                Color c=Color.valueOf(screen.getPixel(screen.getWidth()/2,screen.getHeight()/2));
++                if(extend?(c.red()<.8f||c.blue()<.8f||c.green()>.2f):(c.green()<.8f||c.red()>.2f))throw new AssertionError("Wrong screenshot "+c);
++                runOnMainSync(()->{s.end(Session.ENDED);Session.active=null;});
++            }
++        }
++    }
++    public void onStart(){
++        Bundle out=new Bundle();
++        try{
++            Context ctx=getTargetContext();
++            History.prefs(ctx).edit().putBoolean("updates",false).putBoolean("motion",false).putInt("tourVersion",27).commit();
++            Activity app=startActivitySync(new Intent(ctx,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
++            test(app,true);test(app,false);
++            out.putString("result","EXTEND_MIRROR_PIXELS_OK");finish(Activity.RESULT_OK,out);
++        }catch(Throwable failure){
++            out.putString("failure",android.util.Log.getStackTraceString(failure));finish(Activity.RESULT_CANCELED,out);
++        }
++    }
++}
+diff --git a/flowly-android/tests/emulator.sh b/flowly-android/tests/emulator.sh
+new file mode 100644
+index 0000000..041ae24
+--- /dev/null
++++ b/flowly-android/tests/emulator.sh
+@@ -0,0 +1,20 @@
++#!/bin/bash
++set -euo pipefail
++cd "$(dirname "$0")/.."
++work=$(mktemp -d)
++trap 'rm -rf "$work"' EXIT
++cp -r AndroidManifest.xml res src tests/MonitorTest.java assets proguard.pro build.sh "$work"
++if [[ -d out/libs ]];then mkdir -p "$work/out";cp -r out/libs "$work/out";fi
++cd "$work"
++mv MonitorTest.java src/flowly/
++sed -i '/<application android:label/i\    <instrumentation android:name=".MonitorTest" android:targetPackage="ru.merwleem.flowly"/>' AndroidManifest.xml
++# Permit only the local test fixture in this temporary build.
++sed -i 's/if(!local(addr))throw new IOException();/if(!local(addr)\&\&!addr.isLoopbackAddress())throw new IOException();/' src/flowly/Lan.java
++echo '-keep class ru.merwleem.flowly.MonitorTest { *; }' >>proguard.pro
++unset KEYSTORE
++bash build.sh
++keytool -genkeypair -storetype PKCS12 -keystore test.p12 -storepass testpass -alias test -keyalg EC -groupname secp256r1 -validity 1 -dname "CN=Test"
++java -jar "${BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}/lib/apksigner.jar" sign --ks test.p12 --ks-pass pass:testpass --out test.apk out/*-unsigned.apk
++adb install -r -g test.apk
++adb shell am instrument -w ru.merwleem.flowly/.MonitorTest |tee run.log
++grep -q EXTEND_MIRROR_PIXELS_OK run.log
+diff --git a/flowly-windows/README.txt b/flowly-windows/README.txt
+index fd2a601..9067ab5 100644
+--- a/flowly-windows/README.txt
++++ b/flowly-windows/README.txt
+@@ -1,4 +1,4 @@
+-flowly 2.11 для Windows x64
++flowly 2.12 для Windows x64
+ developed by merwleem :P · https://t.me/merwleem
+ 
+ Управление с планшета
+@@ -6,7 +6,7 @@ developed by merwleem :P · https://t.me/merwleem
+ В настройках задайте частоту и разрешение. При одном мониторе используется DXGI с резервным захватом GDI. Реальная частота зависит от компьютера, сети и принимающего устройства.
+ 
+ Установка
+-Запустите flowly-2.11-Windows-x64-Setup.exe на Windows 10 или 11 x64. Ярлыки появятся на рабочем столе и в меню «Пуск». Установка выполняется для текущего пользователя. Не запускайте с правами администратора. Удаление доступно через параметры приложений Windows. Установщик не подписан.
++Запустите flowly-2.12-Windows-x64-Setup.exe на Windows 10 или 11 x64. Ярлыки появятся на рабочем столе и в меню «Пуск». Установка выполняется для текущего пользователя. Не запускайте с правами администратора. Удаление доступно через параметры приложений Windows. Установщик не подписан.
+ 
+ Подключение
+ Подключите Windows и Android к одной доверенной сети Wi-Fi. Если Windows запросит сетевой доступ для встроенной Java, разрешите только в частной сети. Для передачи экрана используются TCP и UDP 42781, файлов 42791, доверенных приглашений UDP 42785. Не перенаправляйте эти порты в интернет.
+@@ -17,7 +17,7 @@ developed by merwleem :P · https://t.me/merwleem
+ 
+ Левая кнопка мыши выполняет касание, перетаскивание передаёт свайп. Колесо и стрелки прокручивают, ПКМ и Backspace возвращают назад, Home открывает главный экран телефона. F11 разворачивает окно, Esc возвращает панель. Ввод произвольного текста с физической клавиатуры не поддерживается протоколом 2.1.
+ 
+-Чтобы показать рабочий стол, на телефоне или планшете запросите экран ПК. Можно также создать код на ПК и ввести его на Android. В flowly 2.11 выберите «Демонстрация экрана» для повтора основного дисплея или «Второй монитор» для расширения рабочего стола. Подтвердите выбранный режим на ПК. Звук охватывает весь компьютер. Если разрешить управление, клавиатурные команды и клики действуют на весь ПК. Для остановки нажмите «Отключиться».
++Чтобы показать рабочий стол, на телефоне или планшете запросите экран ПК. Можно также создать код на ПК и ввести его на Android. В flowly 2.12 выберите «Повтор экрана» для повтора основного дисплея или «Второй монитор» для расширения рабочего стола. Подтвердите выбранный режим на ПК. Звук охватывает весь компьютер. Если разрешить управление, клавиатурные команды и клики действуют на весь ПК. Для остановки нажмите «Отключиться».
+ 
+ Второй монитор
+ Нажмите «Установить драйвер второго монитора» в конце установки или «Установить драйвер» в настройках. В комплекте подписанный пакет Virtual Display Driver 26.12.3 x64 от VirtualDrivers. Ссылка есть в настройках flowly и на https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/latest. Установка драйвера требует прав администратора. Оставьте один виртуальный дисплей. В параметрах дисплея Windows выберите «Расширить» и задайте удобное расположение и разрешение. Основным должен остаться физический экран. Перетащите окно на второй монитор или нажмите Win + Shift + стрелку в его сторону.
+diff --git a/flowly-windows/components.txt b/flowly-windows/components.txt
+index 140f036..894950b 100644
+--- a/flowly-windows/components.txt
++++ b/flowly-windows/components.txt
+@@ -1,4 +1,4 @@
+-flowly 2.11 • merwleem
++flowly 2.12 • merwleem
+ https://github.com/merwleem/flowly
+ Сторонние компоненты сохраняют лицензии своих авторов. В меню доступны тексты лицензий. Документы для отдельных модулей Java находятся в папке runtime/legal.
+ 
+diff --git a/flowly-windows/driver/elevation.manifest b/flowly-windows/driver/elevation.manifest
+index dd5d97e..27acece 100644
+--- a/flowly-windows/driver/elevation.manifest
++++ b/flowly-windows/driver/elevation.manifest
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+ <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+-  <assemblyIdentity type="win32" name="flowly.DriverInstaller" version="2.11.0.0" processorArchitecture="amd64"/>
++  <assemblyIdentity type="win32" name="flowly.DriverInstaller" version="2.12.0.0" processorArchitecture="amd64"/>
+   <description>flowly – Virtual Display Driver</description>
+   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
+     <requestedExecutionLevel level="requireAdministrator" uiAccess="false"/>
+diff --git a/flowly-windows/setup.nsi b/flowly-windows/setup.nsi
+index 197da4f..4412926 100644
+--- a/flowly-windows/setup.nsi
++++ b/flowly-windows/setup.nsi
+@@ -2,7 +2,7 @@ Unicode true
+ !include "LogicLib.nsh"
+ !include "x64.nsh"
+ Name "flowly"
+-OutFile "..\flowly-2.11-Windows-x64-Setup.exe"
++OutFile "..\flowly-2.12-Windows-x64-Setup.exe"
+ RequestExecutionLevel user
+ InstallDir "$LOCALAPPDATA\Programs\Pereliv"
+ SetCompressor /SOLID zlib
+@@ -42,7 +42,7 @@ Delete "$DESKTOP\Перелив.lnk"
+ CreateShortcut "$SMPROGRAMS\flowly.lnk" "$INSTDIR\flowly.exe"
+ CreateShortcut "$DESKTOP\flowly.lnk" "$INSTDIR\flowly.exe"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayName" "flowly"
+-WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.11"
++WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.12"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayIcon" "$INSTDIR\flowly.exe"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+ ${If} $0 == 2
+diff --git a/flowly-windows/src/flowly/About.java b/flowly-windows/src/flowly/About.java
+index 418b682..3723d48 100644
+--- a/flowly-windows/src/flowly/About.java
++++ b/flowly-windows/src/flowly/About.java
+@@ -15,7 +15,7 @@ final class About {
+         JDialog dialog=new JDialog(app,"О программе",true);
+         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+         JPanel box=App.card(App.surface);dialog.setContentPane(box);
+-        App.add(box,App.label("flowly 2.11  ·  Windows x64",25,App.INK),0);
++        App.add(box,App.label("flowly 2.12  ·  Windows x64",25,App.INK),0);
+         App.add(box,App.label("Разработчик — merwleem",15,App.FAINT),6);
+         LinkedHashMap<String,String> pages=new LinkedHashMap<>();
+         pages.put("Обзор и исходники","legal/components.txt");
+@@ -37,7 +37,7 @@ final class About {
+         Runnable update=()->{
+             String file=pages.get(list.getSelectedItem());
+             String value=content(file);
+-            if(file.endsWith("driver-certificates.txt"))value="Установщик flowly и его вспомогательная программа не подписаны Authenticode. Ниже приведены сертификаты подписанного каталога Virtual Display Driver. Это отдельный компонент Windows.\n\n"+value+"\n\nСертификат APK flowly 2.11 · SHA-256\n"+content("legal/android.sha256");
++            if(file.endsWith("driver-certificates.txt"))value="Установщик flowly и его вспомогательная программа не подписаны Authenticode. Ниже приведены сертификаты подписанного каталога Virtual Display Driver. Это отдельный компонент Windows.\n\n"+value+"\n\nСертификат APK flowly 2.12 · SHA-256\n"+content("legal/android.sha256");
+             text.setText(value);text.setCaretPosition(0);
+         };
+         list.addActionListener(e->update.run());update.run();
+diff --git a/flowly-windows/src/flowly/App.java b/flowly-windows/src/flowly/App.java
+index 65ec107..05a7125 100644
+--- a/flowly-windows/src/flowly/App.java
++++ b/flowly-windows/src/flowly/App.java
+@@ -287,6 +287,49 @@ public final class App extends JFrame {
+         JPanel wrap=new JPanel(new BorderLayout());wrap.setOpaque(false);pad(wrap,48,70);wrap.add(panel);body.add(wrap);refresh();f.start();
+     }
+     void later(Flow f,Runnable action){SwingUtilities.invokeLater(()->{if(job==f)action.run();});}
++    private JWindow marker;
++    void identify(Flow f){
++        if(f.closed||f.display==null||!f.display.valid())return;
++        if(marker!=null)marker.dispose();
++        Rectangle area=f.display.area;
++        for(GraphicsDevice device:GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()){
++            GraphicsConfiguration gc=device.getDefaultConfiguration();
++            Rectangle b=gc.getBounds();
++            if(b.x!=area.x||b.y!=area.y)continue;
++            JWindow toast=new JWindow(gc);marker=toast;
++            toast.setFocusableWindowState(false);
++            JPanel card=card(SOFT);
++            add(card,label("flowly   ·   Второй монитор",22,INK),6);
++            add(card,label("Перетащите сюда окно с ПК",16,FAINT),10);
++            toast.setContentPane(card);toast.pack();
++            toast.setLocation(b.x+(b.width-toast.getWidth())/2,b.y+(b.height-toast.getHeight())/2);
++            toast.setVisible(true);
++            javax.swing.Timer timer=new javax.swing.Timer(300,e->{
++                if(f.closed||marker!=toast||System.nanoTime()>((Long)card.getClientProperty("until"))){
++                    toast.dispose();((javax.swing.Timer)e.getSource()).stop();
++                }
++            });
++            card.putClientProperty("until",System.nanoTime()+4500000000L);
++            timer.start();return;
++        }
++    }
++    void monitorManager(){
++        var outputs=DisplayTarget.list();
++        if(outputs.isEmpty()){
++            Object[] buttons={"Установить драйвер","Параметры дисплея","Закрыть"};
++            int action=JOptionPane.showOptionDialog(this,"Нет доступного виртуального дисплея. Проверьте драйвер VDD и режим «Расширить».","Менеджер мониторов",JOptionPane.DEFAULT_OPTION,JOptionPane.INFORMATION_MESSAGE,null,buttons,buttons[1]);
++            if(action==0)Driver.offer(this);
++            if(action==1)displaySettings();
++            return;
++        }
++        var values=new LinkedHashMap<String,String>();
++        values.put("Автоматически","");
++        outputs.forEach((key,info)->values.put(key+"   ·   "+info,key));
++        String current=pref.get("vddOutput","");
++        Object selected=JOptionPane.showInputDialog(this,"Виртуальный дисплей для следующего подключения","Менеджер мониторов",
++            JOptionPane.PLAIN_MESSAGE,null,values.keySet().toArray(),values.entrySet().stream().filter(e->e.getValue().equals(current)).map(Map.Entry::getKey).findFirst().orElse("Автоматически"));
++        if(selected!=null)pref.put("vddOutput",values.get(selected));
++    }
+     Flow recorded;
+     void active(Flow f){
+         if(recorded!=f){
+@@ -310,6 +353,7 @@ public final class App extends JFrame {
+             add(a,label(f.peer,24,INK),14);
+             if(f.extended){
+                 add(a,label("Перетащите окно на второй экран или нажмите Win + Shift + →.",16,FAINT),18);
++                add(a,button("Определить монитор",PURPLE,onPrimary,()->identify(f)),12);
+                 add(a,button("Расположение экранов",surface,INK,this::displaySettings),12);
+             }
+             add(a,label("Можно свернуть это окно. Закрытие завершит показ.",16,FAINT),20);
+@@ -497,6 +541,7 @@ public final class App extends JFrame {
+         add(b,label("Второй монитор",20,INK),18);
+         add(b,label("Драйвер уже в комплекте. В Windows",14,FAINT),8);
+         add(b,label("выберите «Расширить» для дисплея VDD.",14,FAINT),2);
++        add(b,button("Менеджер мониторов",SOFT,INK,this::monitorManager),10);
+         add(b,button("Установить драйвер",PURPLE,onPrimary,()->Driver.offer(this)),10);
+         add(b,button("Сайт Virtual Display Driver ↗",SOFT,INK,()->{
+             try{Desktop.getDesktop().browse(URI.create("https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/latest"));}
+@@ -519,7 +564,7 @@ public final class App extends JFrame {
+             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
+             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
+         }),8);
+-        add(b,label("Обновления · 2.11",20,INK),17);
++        add(b,label("Обновления · 2.12",20,INK),17);
+         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
+         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
+         add(b,label("О программе",20,INK),18);
+diff --git a/flowly-windows/src/flowly/DesktopFrames.java b/flowly-windows/src/flowly/DesktopFrames.java
+new file mode 100644
+index 0000000..1309b03
+--- /dev/null
++++ b/flowly-windows/src/flowly/DesktopFrames.java
+@@ -0,0 +1,65 @@
++package ru.pereliv.flow;
++
++import com.sun.jna.*;
++import com.sun.jna.ptr.PointerByReference;
++import com.sun.jna.win32.StdCallLibrary;
++import java.awt.image.*;
++import java.io.*;
++import javax.imageio.ImageIO;
++
++/** Independent of ffmpeg and the tablet's AVC codec. One reusable top-down GDI buffer. */
++final class DesktopFrames implements AutoCloseable {
++    interface Gdi extends StdCallLibrary {
++        Pointer CreateDCW(WString driver,WString device,Pointer output,Pointer mode);
++        Pointer CreateCompatibleDC(Pointer source);
++        Pointer CreateDIBSection(Pointer dc,Pointer info,int usage,PointerByReference data,Pointer section,int offset);
++        Pointer SelectObject(Pointer dc,Pointer object);
++        int SetStretchBltMode(Pointer dc,int mode);
++        int StretchBlt(Pointer dst,int x,int y,int w,int h,Pointer src,int sx,int sy,int sw,int sh,int op);
++        int GetDeviceCaps(Pointer dc,int index);
++        int GdiFlush();
++        int DeleteDC(Pointer dc);
++        int DeleteObject(Pointer object);
++    }
++    private static final Gdi g=Native.load("gdi32",Gdi.class);
++    private Pointer source,buffer,dib,previous,bits;
++    private final BufferedImage image;
++    private final int sw,sh,w,h;
++    private final ByteArrayOutputStream data=new ByteArrayOutputStream(256*1024);
++    DesktopFrames(DisplayTarget target,int sw,int sh,int w,int h)throws IOException{
++        this.sw=sw;this.sh=sh;this.w=w;this.h=h;
++        image=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);
++        boolean ok=false;
++        try(Memory info=new Memory(40)){
++            WString name=target==null?new WString("DISPLAY"):target.name();
++            source=g.CreateDCW(name,target==null?null:name,null,null);
++            if(source==null||g.GetDeviceCaps(source,8)!=sw||g.GetDeviceCaps(source,10)!=sh)
++                throw new IOException("Unexpected display dimensions");
++            buffer=g.CreateCompatibleDC(source);
++            if(buffer==null)throw new IOException("CreateCompatibleDC");
++            info.clear();info.setInt(0,40);info.setInt(4,w);info.setInt(8,-h);
++            info.setShort(12,(short)1);info.setShort(14,(short)32);
++            PointerByReference ref=new PointerByReference();
++            dib=g.CreateDIBSection(source,info,0,ref,null,0);bits=ref.getValue();
++            if(dib==null||bits==null)throw new IOException("CreateDIBSection");
++            previous=g.SelectObject(buffer,dib);
++            if(previous==null)throw new IOException("SelectObject");
++            g.SetStretchBltMode(buffer,3);ok=true;
++        }finally{if(!ok)close();}
++    }
++    byte[] next()throws IOException{
++        if(g.StretchBlt(buffer,0,0,w,h,source,0,0,sw,sh,0x40CC0020)==0&&
++           g.StretchBlt(buffer,0,0,w,h,source,0,0,sw,sh,0x00CC0020)==0)throw new IOException("StretchBlt");
++        g.GdiFlush();
++        bits.read(0,((DataBufferInt)image.getRaster().getDataBuffer()).getData(),0,w*h);
++        data.reset();
++        if(!ImageIO.write(image,"jpg",data))throw new IOException("JPEG unavailable");
++        return data.toByteArray();
++    }
++    public void close(){
++        if(previous!=null)g.SelectObject(buffer,previous);
++        if(dib!=null)g.DeleteObject(dib);
++        if(buffer!=null)g.DeleteDC(buffer);
++        if(source!=null)g.DeleteDC(source);
++    }
++}
+diff --git a/flowly-windows/src/flowly/DisplayTarget.java b/flowly-windows/src/flowly/DisplayTarget.java
+index 1a924db..9440d76 100644
+--- a/flowly-windows/src/flowly/DisplayTarget.java
++++ b/flowly-windows/src/flowly/DisplayTarget.java
+@@ -83,7 +83,17 @@ final class DisplayTarget implements AutoCloseable {
+     private DisplayTarget(Output output,Rectangle area,boolean attachedHere){
+         this.output=output;this.area=area;this.attachedHere=attachedHere;
+     }
+-    static synchronized DisplayTarget open()throws IOException {
++    static java.util.Map<String,String> list(){
++        var choices=new java.util.LinkedHashMap<String,String>();
++        Buffers b=buffers.get();
++        for(int i=0;;i++){
++            Output out=b.output(i);if(out==null)break;
++            if(out.eligible)choices.put(out.name.toString(),out.bounds==null?"отключён":out.bounds.width+" × "+out.bounds.height);
++        }
++        return choices;
++    }
++    WString name(){return output.name;}
++    static synchronized DisplayTarget open(int width,int height)throws IOException {
+         if(current!=null)throw new IOException("Предыдущий сеанс ещё завершается. Повторите подключение.");
+         Buffers b=buffers.get();
+         ArrayList<Output> choices=new ArrayList<>();
+@@ -99,12 +109,25 @@ final class DisplayTarget implements AutoCloseable {
+             if(edge==null||r.getMaxX()>edge.getMaxX())edge=r;
+         }
+         if(choices.isEmpty())throw new IOException(SETUP);
+-        if(choices.size()>1)choices.removeIf(o->!o.attached);
++        String selected=App.pref.get("vddOutput","");
++        if(!selected.isEmpty())choices.removeIf(o->!o.name.toString().equals(selected));
++        else if(choices.size()>1)choices.removeIf(o->!o.attached);
++        if(choices.size()!=1)throw new IOException("Выберите виртуальный экран в менеджере мониторов flowly.");
+         if(edge==null||choices.size()!=1)throw new IOException(ENABLE);
+         Output choice=choices.get(0);
+         Rectangle target=choice.bounds;
+         if(!choice.attached){
+             Rectangle r=b.mode(choice.name,REGISTRY);
++            if(width>0&&height>0){
++                double best=Double.POSITIVE_INFINITY;
++                for(int i=0;i<512;i++){
++                    Rectangle candidate=b.mode(choice.name,i);if(candidate==null)break;
++                    if(candidate.width<800||candidate.width>1920||candidate.height<480||candidate.height>1200)continue;
++                    double score=Math.abs(Math.log((double)candidate.width*height/(candidate.height*(double)width)))*6+
++                            Math.abs(Math.log(candidate.width/(double)Math.min(width,1920)));
++                    if(score<best){best=score;r=candidate;}
++                }
++            }
+             if(r==null||r.isEmpty())r=b.mode(choice.name,0);
+             if(r==null||r.isEmpty())throw new IOException(ENABLE);
+             target=new Rectangle(edge.x+edge.width,edge.y,r.width,r.height);
+diff --git a/flowly-windows/src/flowly/Flow.java b/flowly-windows/src/flowly/Flow.java
+index eaecef5..a2a6275 100644
+--- a/flowly-windows/src/flowly/Flow.java
++++ b/flowly-windows/src/flowly/Flow.java
+@@ -44,7 +44,15 @@ final class Flow {
+             grant=id;link.control(id);
+         }
+     }
+-    volatile boolean extended;
++    volatile boolean extended,adaptive,compatibility;
++    boolean identified;
++    volatile long lastPaint;
++    int clientWidth,clientHeight;
++    void fallback(){
++        if(!adaptive||closed||compatibility)return;
++        compatibility=true;
++        Process p=process;if(p!=null)p.destroyForcibly();
++    }
+     volatile DisplayTarget display;
+     volatile Process process;
+     final ExecutorService input=Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().factory());
+@@ -80,6 +88,11 @@ final class Flow {
+                         if(mode==Link.END||mode==Link.CANCEL){stop("Подключение отменено");return;}
+                         check(mode==Link.MIRROR||mode==Link.EXTEND);
+                         extended=mode==Link.EXTEND;
++                        if(link.adaptive){
++                            clientWidth=link.in.readInt();clientHeight=link.in.readInt();
++                            check(clientWidth>=clientHeight&&clientHeight>=32&&clientWidth<=32768);
++                            compatibility=link.in.readBoolean();adaptive=true;
++                        }
+                     }
+                     status("Подключено  ·  "+peer);
+                     work(this::listen);
+@@ -91,7 +104,7 @@ final class Flow {
+                     if(extended){
+                         status("Подключаем второй монитор…");
+                         try{
+-                            display=DisplayTarget.open();
++                            display=DisplayTarget.open(clientWidth,clientHeight);
+                         }catch(IOException|RuntimeException|LinkageError ex){
+                             String info=ex instanceof IOException?ex.getMessage():"Не удалось подключить виртуальный дисплей.";
+                             try{link.signal(Link.MONITOR_ERROR);}catch(IOException ignored){}
+@@ -127,7 +140,18 @@ final class Flow {
+             while(!closed){
+                 int t=link.in.readUnsignedByte();
+                 if(t==Link.PING)link.signal(Link.PING);
++                else if(adaptive&&t==Link.PAINTED){
++                    lastPaint=System.nanoTime();
++                    if(extended&&!identified&&display!=null){
++                        identified=true;ui.later(this,()->ui.identify(this));
++                    }
++                }
++                else if(adaptive&&t==Link.COMPAT)fallback();
++                else if(adaptive&&extended&&t==Link.IDENTIFY){
++                    if(display!=null)ui.later(this,()->ui.identify(this));
++                }
+                 else if(t==Link.HIDE||t==Link.SHOW){
++                    lastPaint=System.nanoTime();media.needKey=true;
+                     paused=t==Link.HIDE;DesktopPointer ptr=pointer;if(paused&&ptr!=null)ptr.reset();
+                 }else if(t==Link.GESTURE&&link.controlsSupported){
+                     Touch msg=Touch.read(link.in);DesktopPointer ptr=pointer;
+diff --git a/flowly-windows/src/flowly/Link.java b/flowly-windows/src/flowly/Link.java
+index bc5af34..da0e962 100644
+--- a/flowly-windows/src/flowly/Link.java
++++ b/flowly-windows/src/flowly/Link.java
+@@ -14,7 +14,8 @@ import javax.net.ssl.*;
+ final class Link implements Closeable {
+     static final int MAGIC=0x50524c31, MAX_FRAME=6*1024*1024;
+     static final int PING=1, WAIT=2, CONFIG=3, FRAME=4, DENY=5, END=6, CANCEL=7, CONTROL=8, GESTURE=9, AUDIO=10, HIDE=11, SHOW=12,
+-            MIRROR=13, EXTEND=14, MONITOR_ERROR=15;
++            MIRROR=13, EXTEND=14, MONITOR_ERROR=15, DESKTOP_START=16, PAINTED=17, COMPAT=18,
++            STILL=19, IDENTIFY=20, VIDEO_ERROR=21;
+     // v1.0 removes all control characters from the authenticated name field.
+     // These two extension bytes therefore also work with view-only v1.0 peers.
+     private static final String V11="\036\002";
+@@ -146,7 +147,15 @@ final class Link implements Closeable {
+     // Keep the old suffix intact so pre-2.10 peers still recognise video and control.
+     private static final String V210="\030\016"+V21;
+     private static final String V211="\027\017"+V210;
+-    boolean desktopModes,identities;
++    private static final String V212="\026\020"+V211;
++    boolean desktopModes,identities,adaptive;
++    synchronized void desktopStart(int w,int h)throws IOException{
++        out.writeByte(DESKTOP_START);out.writeInt(w);out.writeInt(h);out.flush();
++    }
++    synchronized void still(byte[] jpg)throws IOException{
++        if(jpg.length<1||jpg.length>MAX_FRAME)throw new IOException("Image size");
++        out.writeByte(STILL);out.writeInt(jpg.length);out.write(jpg);out.flush();
++    }
+     String peerId="";
+     final Set<String> matches=new TreeSet<>();
+ 
+@@ -196,7 +205,7 @@ final class Link implements Closeable {
+     }
+     String peerType="";
+     String names(String name) throws IOException {
+-        byte[] b=(name+V211).getBytes("UTF-8");
++        byte[] b=(name+V212).getBytes("UTF-8");
+         out.writeShort(b.length);
+         out.write(b);
+         out.flush();
+@@ -206,6 +215,7 @@ final class Link implements Closeable {
+         in.readFully(b);
+         String rawName=new String(b,"UTF-8");
+         peerType=rawName.startsWith("\u200b")?"pc":rawName.startsWith("\u200c")?"tablet":rawName.startsWith("\u200d")?"phone":"";
++        adaptive=rawName.endsWith(V212);
+         identities=rawName.endsWith(V211);
+         desktopModes=rawName.endsWith(V210);
+         resumeVideo=rawName.endsWith(V21);
+diff --git a/flowly-windows/src/flowly/Media.java b/flowly-windows/src/flowly/Media.java
+index 176cfee..d8ee612 100644
+--- a/flowly-windows/src/flowly/Media.java
++++ b/flowly-windows/src/flowly/Media.java
+@@ -137,17 +137,58 @@ final class Media {
+         Rectangle screen=f.display==null?new Rectangle(0,0,dm.getWidth(),dm.getHeight()):f.display.area;
+         int sw=screen.width,sh=screen.height;
+         int limit=new int[]{960,1280,1920}[App.pref.getInt("quality",1)];
+-        double ratio=Math.min(1,limit/(double)Math.max(sw,sh));
++        if(f.adaptive)limit=Math.min(limit,Math.max(640,f.clientWidth));
++        double ratio=Math.min(Math.sqrt(2304000.0/sw/sh),Math.min(1,limit/(double)Math.max(sw,sh)));
+         width=Math.max(32,(int)(sw*ratio)/2*2);height=Math.max(32,(int)(sh*ratio)/2*2);
+         target=new int[]{60,30,20,45}[App.pref.getInt("fps",0)];
+         if(f.sound)work(()->Loopback.capture(f));
+-        boolean single=GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length==1;
+-        if(!f.extended&&single&&App.pref.getBoolean("dxgi",true)){
+-            try{capturePipe(true,sw,sh);}catch(IOException e){if(shown||f.closed)throw e;}
++        if(f.adaptive){
++            f.lastPaint=System.nanoTime();
++            f.link.desktopStart(width,height);
++            work(()->{
++                while(!f.closed&&!f.compatibility){
++                    try{Thread.sleep(500);}catch(InterruptedException ignored){return;}
++                    if(!f.paused&&System.nanoTime()-f.lastPaint>5500000000L)f.fallback();
++                }
++            });
++        }
++        try{
++            boolean single=GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length==1;
++            if(!f.compatibility&&!f.extended&&single&&App.pref.getBoolean("dxgi",true)){
++                try{capturePipe(true,sw,sh);}catch(IOException e){if(shown||f.closed)throw e;}
++            }
++            if(!shown&&!f.closed&&!f.compatibility)capturePipe(false,sw,sh);
++        }catch(IOException ex){if(!f.adaptive||f.closed)throw ex;}
++        if(f.adaptive&&!f.closed){
++            f.compatibility=true;
++            try{compatible(sw,sh);}
++            catch(IOException|RuntimeException|LinkageError failure){
++                if(!f.closed){
++                    try{f.link.signal(Link.VIDEO_ERROR);}catch(IOException ignored){}
++                    f.stop("Не удалось получить изображение. Проверьте дисплей и разблокируйте Windows.");
++                }
++            }
+         }
+-        if(!shown&&!f.closed)capturePipe(false,sw,sh);
+         if(!f.closed)f.stop("Не удалось продолжить захват экрана. Выберите другой режим в настройках.");
+     }
++    void compatible(int sw,int sh)throws Exception{
++        f.status("Совместимый режим  ·  "+width+" × "+height);
++        validateDisplay();
++        try(DesktopFrames capture=new DesktopFrames(f.display,sw,sh,width,height)){
++            while(!f.closed){
++                if(f.paused){Thread.sleep(100);continue;}
++                long start=System.nanoTime();
++                validateDisplay();
++                byte[] frame=capture.next();
++                validateDisplay();
++                if(f.closed||f.paused)continue;
++                f.link.still(frame);
++                if(!shown){shown=true;f.publishControl();}
++                long left=1000/Math.min(15,target)-(System.nanoTime()-start)/1000000;
++                if(left>0)Thread.sleep(left);
++            }
++        }
++    }
+     void capturePipe(boolean gpu,int sw,int sh)throws Exception{
+         dxgi=gpu;
+         Rectangle area=f.display==null?new Rectangle(0,0,sw,sh):f.display.area;
+@@ -162,6 +203,7 @@ final class Media {
+             "-x264-params","aud=1:repeat-headers=1:keyint="+Math.max(10,target/2)+":scenecut=0:bframes=0",
+             "-flush_packets","1","-f","h264","pipe:1");
+         Process p=run(cmd.toArray(String[]::new));
++        if(f.compatibility){p.destroyForcibly();return;}
+         if(gpu)work(()->{
+             try{Thread.sleep(4000);}catch(InterruptedException ignored){}
+             if(!shown&&f.process==p)p.destroyForcibly();
+@@ -169,7 +211,7 @@ final class Media {
+         try(InputStream stream=p.getInputStream()){
+             byte[] buf=new byte[Link.MAX_FRAME],chunk=new byte[65536];int n=0,zeros=0;boolean header=false;
+             int len;
+-            while(!f.closed&&(len=stream.read(chunk))!=-1){
++            while(!f.closed&&!f.compatibility&&(len=stream.read(chunk))!=-1){
+                 for(int j=0;j<len;j++){
+                     int v=chunk[j]&255;
+                     if(header&&(v&31)==9&&n>6){
+@@ -182,13 +224,17 @@ final class Media {
+             }
+         }finally{p.destroyForcibly();}
+     }
+-    boolean needKey=true;
+-    void accessUnit(byte[] a,int n)throws Exception{
++    volatile boolean needKey=true;
++    void validateDisplay()throws IOException{
+         // Never allow a changed desktop layout to silently substitute a physical screen.
+         if(f.display!=null&&!f.display.valid()){
+             try{f.link.signal(Link.MONITOR_ERROR);}finally{f.stop("Изменились параметры второго монитора. Подключитесь ещё раз.");}
+             throw new IOException("Display changed");
+         }
++    }
++    void accessUnit(byte[] a,int n)throws Exception{
++        validateDisplay();
++        if(f.compatibility)return;
+         int pos=-1,kind=-1;byte[] sps=null,pps=null;boolean key=false;
+         for(int i=0;i<=n;i++){
+             if(i==n||i+3<n&&a[i]==0&&a[i+1]==0&&a[i+2]==1){
+diff --git a/flowly-windows/src/flowly/Release.java b/flowly-windows/src/flowly/Release.java
+index 79388af..5dfdbc4 100644
+--- a/flowly-windows/src/flowly/Release.java
++++ b/flowly-windows/src/flowly/Release.java
+@@ -14,7 +14,7 @@ final class Release {
+             URL u=new URL(url);String host=u.getHost();
+             if(!u.getProtocol().equals("https")||!(host.equals("github.com")||host.equals("api.github.com")||host.endsWith(".githubusercontent.com")))throw new IOException();
+             HttpURLConnection c=(HttpURLConnection)u.openConnection();
+-            c.setRequestProperty("User-Agent","flowly/2.11");c.setInstanceFollowRedirects(false);
++            c.setRequestProperty("User-Agent","flowly/2.12");c.setInstanceFollowRedirects(false);
+             c.setConnectTimeout(10000);c.setReadTimeout(25000);
+             int code=c.getResponseCode();
+             if(code==200)return c.getInputStream();
+@@ -37,7 +37,7 @@ final class Release {
+     static Release parse(String json,boolean pc)throws IOException{
+         String tag=field(json,"tag_name");
+         if(!tag.matches("v[0-9]{1,5}([.][0-9]{1,5}){1,2}"))return null;
+-        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,11,0};
++        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,12,0};
+         for(int i=0;i<3;i++){int n=i<a.length?Integer.parseInt(a[i]):0;if(n>base[i])break;if(n<base[i]||i==2)return null;}
+         String file="flowly-"+v+(pc?"-Windows-x64-Setup.exe":".apk");
+         Matcher m=Pattern.compile("\"name\"\\s*:\\s*\""+Pattern.quote(file)+"\"").matcher(json);
+diff --git a/flowly-windows/src/flowly/Setup.java b/flowly-windows/src/flowly/Setup.java
+index fc7f809..7220387 100644
+--- a/flowly-windows/src/flowly/Setup.java
++++ b/flowly-windows/src/flowly/Setup.java
+@@ -9,7 +9,7 @@ import java.util.ArrayList;
+ import static ru.pereliv.flow.App.*;
+ 
+ public final class Setup {
+-    final JFrame window=new JFrame("flowly  ·  2.11");
++    final JFrame window=new JFrame("flowly  ·  2.12");
+     final JPanel root=new JPanel(new BorderLayout(0,12));
+     final Path dest;
+     final boolean uninstall;
+@@ -27,7 +27,7 @@ public final class Setup {
+         root.removeAll();busy=step==1;
+         MotionPane pane=new MotionPane();pane.setOpaque(false);root.add(pane);
+         JPanel box=card(surface);pane.add(box);
+-        JLabel brand=label("  flowly    /    2.11",16,INK);
++        JLabel brand=label("  flowly    /    2.12",16,INK);
+         brand.setIcon(bunnyIcon(36));App.add(box,brand,0);
+         JPanel art=card(SOFT);pad(art,0,0);
+         Artwork picture=new Artwork(step==1);
+diff --git a/flowly-windows/src/flowly/Welcome.java b/flowly-windows/src/flowly/Welcome.java
+index 0cc03de..949351a 100644
+--- a/flowly-windows/src/flowly/Welcome.java
++++ b/flowly-windows/src/flowly/Welcome.java
+@@ -6,7 +6,7 @@ import java.awt.event.*;
+ import static ru.pereliv.flow.App.*;
+ 
+ final class Welcome extends JComponent {
+-    static final String VERSION="2.11";
++    static final String VERSION="2.12";
+     final App app;
+     final JLabel target;
+     long start;
+diff --git a/flowly-windows/tests/DisplayTest.java b/flowly-windows/tests/DisplayTest.java
+new file mode 100644
+index 0000000..69e79f1
+--- /dev/null
++++ b/flowly-windows/tests/DisplayTest.java
+@@ -0,0 +1,62 @@
++package ru.pereliv.flow;
++
++import java.awt.*;
++import java.io.*;
++import java.awt.image.BufferedImage;
++import javax.imageio.ImageIO;
++import javax.swing.*;
++
++/** Windows only. Run on a disposable desktop with the packaged VDD installed. */
++public class DisplayTest {
++    static JWindow panel;
++    static final Color MARKER=new Color(225,35,162);
++    static void check(BufferedImage image,String path)throws Exception{
++        if(image==null)throw new IOException("No frame via "+path);
++        int passed=0;
++        for(int i=-4;i<=4;i++)for(int j=-4;j<=4;j++){
++            Color c=new Color(image.getRGB(image.getWidth()/2+5*i,image.getHeight()/2+5*j));
++            if(c.getRed()>190&&c.getGreen()<75&&c.getBlue()>125)passed++;
++        }
++        if(passed<75)throw new AssertionError(path+" failed to show the window on display 2: "+passed+"/81");
++        System.out.println(path+" verified "+passed+"/81 pixels in test window");
++    }
++    static void run()throws Exception{
++        System.out.println("Eligible VDD outputs: "+DisplayTarget.list());
++        try(DisplayTarget target=DisplayTarget.open(1920,1200)){
++            Rectangle r=target.area;
++            System.out.println("Extended desktop "+r);
++            if(!target.valid()||r.contains(0,0))throw new AssertionError("Not extended");
++            Thread.sleep(2500);
++            SwingUtilities.invokeAndWait(()->{
++                for(GraphicsDevice d:GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()){
++                    GraphicsConfiguration gc=d.getDefaultConfiguration();Rectangle b=gc.getBounds();
++                    System.out.println("AWT "+b);
++                    if(b.x!=r.x||b.y!=r.y)continue;
++                    panel=new JWindow(gc);panel.getContentPane().setBackground(MARKER);
++                    panel.setBounds(b.x+b.width/2-160,b.y+b.height/2-120,320,240);
++                    panel.setAlwaysOnTop(true);panel.setVisible(true);return;
++                }
++                throw new AssertionError("No matching virtual desktop in AWT");
++            });
++            Thread.sleep(1600);
++            try(DesktopFrames frames=new DesktopFrames(target,r.width,r.height,960,540)){
++                check(ImageIO.read(new ByteArrayInputStream(frames.next())),"GDI/JPEG");
++            }
++            Process ff=new ProcessBuilder(new File("ffmpeg.exe").getAbsolutePath(),"-v","error","-f","gdigrab","-offset_x",""+r.x,"-offset_y",""+r.y,
++                "-video_size",r.width+"x"+r.height,"-i","desktop","-frames:v","1","-c:v","libx264","-profile:v","baseline",
++                "-pix_fmt","yuv420p","-preset","ultrafast","-tune","zerolatency","-f","h264","pipe:1").redirectError(ProcessBuilder.Redirect.INHERIT).start();
++            byte[] avc=ff.getInputStream().readAllBytes();
++            if(ff.waitFor()!=0||avc.length==0)throw new AssertionError("No H.264 image");
++            Process decode=new ProcessBuilder(new File("ffmpeg.exe").getAbsolutePath(),"-v","error","-f","h264","-i","pipe:0","-frames:v","1","-f","image2pipe","-vcodec","png","pipe:1")
++                .redirectError(ProcessBuilder.Redirect.INHERIT).start();
++            try(var out=decode.getOutputStream()){out.write(avc);}
++            byte[] png=decode.getInputStream().readAllBytes();
++            if(decode.waitFor()!=0)throw new AssertionError("Decode error");
++            check(ImageIO.read(new ByteArrayInputStream(png)),"gdigrab/H.264");
++            if(!target.valid())throw new AssertionError("Display lost");
++        }finally{if(panel!=null)SwingUtilities.invokeAndWait(()->panel.dispose());}
++    }
++    public static void main(String[] args){
++        try{run();System.exit(0);}catch(Throwable e){e.printStackTrace();System.exit(1);}
++    }
++}
