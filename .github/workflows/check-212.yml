@@ -13,6 +13,10 @@ jobs:
       contents: read
     timeout-minutes: 7
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          path: project
       - uses: actions/download-artifact@v7
         with:
           name: monitor-runtime
@@ -20,6 +24,85 @@ jobs:
           github-token: ${{ github.token }}
       - name: Install bundled VDD on disposable runner and check pixels
         run: |
+          @'
+          package ru.pereliv.flow;
+          import java.awt.*;
+          import javax.swing.*;
+          import java.net.*;
+          public class ServerCheck {
+           static App app; static Flow f; static JWindow panel;
+           static boolean approve(Container c){
+            for(Component x:c.getComponents()){
+             if(x instanceof JButton b && b.getText().equals("Только показ")){ b.doClick();return true; }
+             if(x instanceof Container p && approve(p))return true;
+            }return false;
+           }
+           public static void main(String[] args){try{run();System.exit(0);}catch(Throwable e){e.printStackTrace();if(app!=null)System.err.println(app.status.getText());System.exit(1);}}
+           static void run()throws Exception{
+            InetAddress local=Net.adapters().stream().map(InterfaceAddress::getAddress).findFirst().orElseThrow();
+            SwingUtilities.invokeAndWait(()->{
+             App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",false);App.pref.put("bunnyTour","2.12");App.pref.putBoolean("near",false);
+             App.appearance();app=new App();app.audio.setSelected(false);
+             f=new Flow(app,true,false,null,"","",null,null,null);app.begin(f);
+             new javax.swing.Timer(160,e->{
+              if(!f.extended||!f.peer.equals("TabletTest")||!local.equals(f.socket.getInetAddress()))return;
+              for(Window w:Window.getWindows())if(w instanceof JDialog d&&d.isShowing()&&d.getTitle().equals("Показ экрана")&&approve(d))((javax.swing.Timer)e.getSource()).stop();
+             }).start();
+            });
+            for(int i=0;i<200&&(f.server==null||!f.server.isBound());i++)Thread.sleep(100);
+            ru.merwleem.flowly.TabletCheck.connect(local,Net.CAST,f.code);
+            for(int i=0;i<80&&!f.closed;i++)Thread.sleep(100);
+            if(!f.closed)throw new AssertionError("Disconnect");System.out.println("Session disconnected OK");
+           }
+           public static void marker()throws Exception{
+            if(f.display==null||!f.extended||!f.display.valid()||f.display.area.contains(0,0))throw new AssertionError("Not extended");
+            System.out.println("Server selected "+f.display.area);
+            SwingUtilities.invokeAndWait(()->{
+             for(GraphicsDevice d:GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()){
+              var gc=d.getDefaultConfiguration();var b=gc.getBounds();if(b.x!=f.display.area.x||b.y!=f.display.area.y)continue;
+              panel=new JWindow(gc);panel.getContentPane().setBackground(Color.MAGENTA);
+              panel.setBounds(b.x+b.width/4-90,b.y+b.height/4-90,180,180);panel.setAlwaysOnTop(true);panel.setVisible(true);return;
+             }throw new AssertionError("No device");
+            });
+           }
+          }
+          '@ | Set-Content -Encoding utf8 ServerCheck.java
+          @'
+          package ru.merwleem.flowly;
+          import java.net.*;import java.io.*;import java.util.*;import javax.imageio.ImageIO;
+          public class TabletCheck {
+           static void check(byte[] data,String format)throws Exception{
+            var im=ImageIO.read(new ByteArrayInputStream(data));if(im==null)throw new AssertionError("Empty frame");
+            var c=new java.awt.Color(im.getRGB(im.getWidth()/4,im.getHeight()/4));
+            if(c.getRed()<220||c.getGreen()>30||c.getBlue()<220)throw new AssertionError(format+" missing marker "+c);
+            System.out.println("Tablet received "+format+" magenta window from VDD "+im.getWidth()+" x "+im.getHeight());
+           }
+           public static void connect(InetAddress addr,int port,String pin)throws Exception{
+            try(Socket s=new Socket(addr,port);Link pc=new Link(s,null,pin)){
+             pc.tls.setSoTimeout(15000);pc.names("\u200cTabletTest");assert pc.adaptive&&pc.peerType.equals("pc");
+             pc.screenKey(false,"22222222222222222222222222222222",Map.of(),"");var in=pc.in;
+             if(in.readUnsignedByte()!=Link.WAIT)throw new IOException();
+             pc.out.writeByte(Link.EXTEND);pc.out.writeInt(1600);pc.out.writeInt(1000);pc.out.writeBoolean(false);pc.out.flush();
+             System.out.println("Authenticated, requested EXTEND");
+             boolean avc=false;long start=System.nanoTime();
+             while(System.nanoTime()-start<25000000000L){
+              int t=in.readUnsignedByte();
+              if(t==Link.DESKTOP_START){System.out.println("Desktop start "+in.readInt()+" x "+in.readInt());ru.pereliv.flow.ServerCheck.marker();pc.signal(Link.SHOW);start=System.nanoTime();}
+              else if(t==Link.CONFIG){in.readInt();in.readInt();in.skipNBytes(in.readInt());in.skipNBytes(in.readInt());}
+              else if(t==Link.FRAME){int size=in.readInt();in.readLong();int flags=in.readInt();byte[] frame=in.readNBytes(size);
+               if(!avc&&(flags&1)!=0&&System.nanoTime()-start>1200000000L){
+                var dec=new ProcessBuilder(new File("ffmpeg.exe").getAbsolutePath(),"-v","error","-f","h264","-i","pipe:0","-frames:v","1","-f","image2pipe","-vcodec","png","pipe:1").start();
+                try(var sink=dec.getOutputStream()){sink.write(frame);}check(dec.getInputStream().readAllBytes(),"H264");avc=true;pc.signal(Link.PAINTED);pc.signal(Link.COMPAT);
+               }
+              }else if(t==Link.STILL){if(!avc)throw new AssertionError("No AVC");check(in.readNBytes(in.readInt()),"JPEG");pc.signal(Link.PAINTED);pc.signal(Link.END);return;}
+              else if(t!=Link.PING)throw new IOException("unexpected packet "+t);
+             }throw new AssertionError("No image");
+            }
+           }
+          }
+          '@ | Set-Content -Encoding utf8 TabletCheck.java
+          & "$env:JAVA_HOME_21_X64\bin\javac.exe" -encoding UTF-8 -cp '.;*' -d . ServerCheck.java TabletCheck.java project/flowly-android/src/flowly/Link.java project/flowly-android/src/flowly/Touch.java
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           $cat = '.\legal\MttVDD.cat'
           if ((Get-FileHash $cat).Hash -ne 'ee3501e3120210e16cf198b57cac55b23f4ad41a58f597199d99c47d6a5f5ac8') { throw 'Wrong VDD catalog' }
           $sig = Get-AuthenticodeSignature $cat
@@ -44,38 +127,5 @@ jobs:
           Get-PnpDevice -Class Display | Format-Table Status,FriendlyName,Problem
           Add-Type -AssemblyName System.Windows.Forms
           [System.Windows.Forms.Screen]::AllScreens | Format-Table DeviceName,Bounds,Primary
-          & .\runtime\bin\java.exe '-Dfile.encoding=UTF-8' -cp '.;*' ru.pereliv.flow.DisplayTest
+          & .\runtime\bin\java.exe '-Dfile.encoding=UTF-8' -cp '.;*' '-Djava.net.preferIPv4Stack=true' -ea ru.pereliv.flow.ServerCheck
           exit $LASTEXITCODE
-  android:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 16
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Android tablet API 35
-        run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"; export PATH="$JAVA_HOME/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sudo setfacl -m u:$USER:rw /dev/kvm
-          image='system-images;android-35;google_apis;x86_64'
-          sdkmanager "$image" 'emulator' > /dev/null
-          export ANDROID_AVD_HOME="$HOME/.android/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd --force -n tablet -k "$image" -d pixel_c
-          avdmanager list avd
-          avdini=$(find "$HOME" -name tablet.ini -print -quit)
-          test -f "$avdini"
-          export ANDROID_AVD_HOME=$(dirname "$avdini")
-          emulator -list-avds
-          emulator -avd tablet -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect  > /tmp/emu.log 2>&1 &
-          PID=$!
-          sleep 12
-          tail -25 /tmp/emu.log
-          kill -0 "$PID"
-          timeout 110 adb wait-for-device || { tail /tmp/emu.log; exit 1; }
-          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 2; done
-          adb shell settings put system screen_off_timeout 600000
-          adb shell input keyevent 82
-          adb shell wm size 1600x1000
-          adb shell wm density 220
-          timeout 240 bash flowly-android/tests/emulator.sh || { adb logcat -d -s Pereliv AndroidRuntime | tail -70; exit 1; }
