@@ -37,11 +37,14 @@ final class Session {
         if(!adaptive()||closed)return;
         Lan.work("display-feedback",()->{try{if(!closed)link.signal(command);}catch(IOException ignored){}});
     }
+    private final java.util.concurrent.atomic.AtomicBoolean switchingCodec=new java.util.concurrent.atomic.AtomicBoolean();
+    boolean switching(){return switchingCodec.get();}
     void fallback(){
-        if(!adaptive()||compatibility||closed)return;
+        if(!adaptive()||compatibility||closed||!switchingCodec.compareAndSet(false,true))return;
         awaitingPicture=true;command(Link.COMPAT);
     }
     void painted(){
+        if(switching()&&!compatibility)return;
         long now=SystemClock.elapsedRealtime();
         lastPaint=now;
         if(awaitingPicture){
@@ -55,7 +58,7 @@ final class Session {
     }
     private final java.util.concurrent.atomic.AtomicBoolean drawing=new java.util.concurrent.atomic.AtomicBoolean();
     private void picture(Player player,byte[] buf,int count)throws IOException{
-        if(!compatibility){player.release();compatibility=true;awaitingPicture=true;lastAck=0;readySince=SystemClock.elapsedRealtime();}
+        if(!compatibility){switchingCodec.set(true);player.release();compatibility=true;awaitingPicture=true;lastAck=0;readySince=SystemClock.elapsedRealtime();}
         if(surface==null||!drawing.compareAndSet(false,true))return;
         int epoch=surfaceEpoch;
         android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();

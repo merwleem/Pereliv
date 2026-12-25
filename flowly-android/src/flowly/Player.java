@@ -14,6 +14,21 @@ final class Player {
     private volatile int generation;
     private volatile boolean restart;
     private int errors;
+    private volatile boolean rendered;
+    private int stalls;
+    private long stalledSince;
+    private boolean needKey;
+    // A busy codec may return INFO_TRY_AGAIN_LATER while its output thread
+    // is still being scheduled. Never drop a reference frame and feed its deltas.
+    private int acquire(MediaCodec current,int epoch,Surface display){
+        long deadline=android.os.SystemClock.elapsedRealtime()+(rendered?320:1200);
+        do{
+            if(session.closed||restart||session.surfaceEpoch!=epoch||!display.isValid()||session.switching())return -1;
+            int idx=current.dequeueInputBuffer(20000);
+            if(idx>=0)return idx;
+        }while(android.os.SystemClock.elapsedRealtime()<deadline);
+        return -1;
+    }
     Player(Session s){session=s;}
     void prepare(int w,int h,byte[] sps,byte[] pps){
         release();
@@ -21,10 +36,10 @@ final class Player {
         format.setByteBuffer("csd-0",ByteBuffer.wrap(sps));
         if(pps.length>0)format.setByteBuffer("csd-1",ByteBuffer.wrap(pps));
         format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,Math.max(1024*1024,w*h));
-        errors=0;
+        errors=0;stalls=0;needKey=false;stalledSince=0;
     }
     private void start(Surface display,int epoch)throws Exception{
-        generation=epoch;restart=false;
+        generation=epoch;restart=false;rendered=false;
         MediaCodec decoder=MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
         codec=decoder;
         if(android.os.Build.VERSION.SDK_INT>=30&&session.desktop()){
@@ -36,7 +51,9 @@ final class Player {
         decoder.configure(format,display,null,0);
         if(session.desktop()){
             decoder.setOnFrameRenderedListener((source,pts,nanos)->{
-                if(codec==source&&!session.closed&&session.surfaceEpoch==epoch&&display.isValid())session.painted();
+                if(codec==source&&!session.closed&&session.surfaceEpoch==epoch&&display.isValid()&&!session.switching()){
+                    rendered=true;session.painted();
+                }
             },Session.main);
         }
         decoder.start();
@@ -44,7 +61,7 @@ final class Player {
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
             try{
                 while(codec==decoder&&!session.closed&&session.surfaceEpoch==epoch){
-                    int idx=decoder.dequeueOutputBuffer(info,15000);
+                    int idx=decoder.dequeueOutputBuffer(info,5000);
                     if(idx>=0){
                         boolean render=session.surfaceEpoch==epoch&&display.isValid();
                         decoder.releaseOutputBuffer(idx,render);
@@ -60,6 +77,11 @@ final class Player {
     }
     void put(byte[] data,int size,long pts,int flags){
         idle();
+        if(session.switching())return;
+        if(needKey){
+            if((flags&MediaCodec.BUFFER_FLAG_KEY_FRAME)==0)return;
+            needKey=false;
+        }
         if(session.desktop()&&session.surface==null&&(flags&MediaCodec.BUFFER_FLAG_KEY_FRAME)!=0)session.waitForSurface();
         int epoch=session.surfaceEpoch;
         Surface display=session.surface;
@@ -69,7 +91,21 @@ final class Player {
                 if((flags&MediaCodec.BUFFER_FLAG_KEY_FRAME)==0)return;
                 start(display,epoch);
             }
-            int idx=codec.dequeueInputBuffer(150000);
+            int idx=session.desktop()?acquire(codec,epoch,display):codec.dequeueInputBuffer(150000);
+            if(idx<0&&session.desktop()){
+                if(session.closed||session.switching()||epoch!=session.surfaceEpoch||!display.isValid())return;
+                long now=android.os.SystemClock.elapsedRealtime();
+                if(now-stalledSince>4000)stalls=0;
+                stalledSince=now;
+                if(++stalls==1){
+                    // Drain already queued output. Resume only from a new IDR.
+                    needKey=true;session.signalDisplay();return;
+                }
+                if(stalls==2){
+                    release();needKey=true;session.signalDisplay();return;
+                }
+                if(session.adaptive()){session.fallback();release();return;}
+            }
             if(idx<0)throw new IllegalStateException("Decoder timeout");
             ByteBuffer input=codec.getInputBuffer(idx);
             if(input==null||input.capacity()<size)throw new IllegalStateException("Frame too large");
