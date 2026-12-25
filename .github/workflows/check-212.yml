@@ -1,0 +1,81 @@
+name: flowly 2.12 monitor checks
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/check-212.yml']
+permissions:
+  contents: read
+jobs:
+  vdd:
+    runs-on: windows-2025
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 7
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: monitor-runtime
+          run-id: 51862812593
+          github-token: ${{ github.token }}
+      - name: Install bundled VDD on disposable runner and check pixels
+        run: |
+          $cat = '.\legal\MttVDD.cat'
+          if ((Get-FileHash $cat).Hash -ne 'ee3501e3120210e16cf198b57cac55b23f4ad41a58f597199d99c47d6a5f5ac8') { throw 'Wrong VDD catalog' }
+          $sig = Get-AuthenticodeSignature $cat
+          if ($sig.Status -ne 'Valid') { throw $sig.StatusMessage }
+          $cert = $sig.SignerCertificate
+          if ($cert.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256) -ne '69DFD3E1CBD49F039463EDFE4C0D876C1DC7FDCD3AEF08700A41355DC6C15FDB') { throw 'Wrong publisher' }
+          $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher','LocalMachine')
+          $store.Open('ReadWrite')
+          $exists = $store.Certificates.Contains($cert)
+          try {
+            if (!$exists) { $store.Add($cert) }
+            $p = Start-Process -FilePath '.\flowly-display.exe' -PassThru
+            if (!$p.WaitForExit(85000)) { throw 'VDD install timeout' }
+            Write-Host "VDD installer exit $($p.ExitCode)"
+          } finally {
+            if (!$exists) { $store.Remove($cert) }
+            $store.Close()
+            if (!$exists -and (Test-Path "Cert:\LocalMachine\TrustedPublisher\$($cert.Thumbprint)")) { throw 'Publisher cleanup failed' }
+            Write-Host 'Publisher list restored'
+          }
+          Start-Sleep 8
+          Get-PnpDevice -Class Display | Format-Table Status,FriendlyName,Problem
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::AllScreens | Format-Table DeviceName,Bounds,Primary
+          & .\runtime\bin\java.exe '-Dfile.encoding=UTF-8' -cp '.;*' ru.pereliv.flow.DisplayTest
+          exit $LASTEXITCODE
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Android tablet API 35
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"; export PATH="$JAVA_HOME/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo setfacl -m u:$USER:rw /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager "$image" 'emulator' > /dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force -n tablet -k "$image" -d pixel_c
+          avdmanager list avd
+          avdini=$(find "$HOME" -name tablet.ini -print -quit)
+          test -f "$avdini"
+          export ANDROID_AVD_HOME=$(dirname "$avdini")
+          emulator -list-avds
+          emulator -avd tablet -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect  > /tmp/emu.log 2>&1 &
+          PID=$!
+          sleep 12
+          tail -25 /tmp/emu.log
+          kill -0 "$PID"
+          timeout 110 adb wait-for-device || { tail /tmp/emu.log; exit 1; }
+          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 2; done
+          adb shell settings put system screen_off_timeout 600000
+          adb shell input keyevent 82
+          adb shell wm size 1600x1000
+          adb shell wm density 220
+          timeout 240 bash flowly-android/tests/emulator.sh || { adb logcat -d -s Pereliv AndroidRuntime | tail -70; exit 1; }
