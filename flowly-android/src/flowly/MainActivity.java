@@ -55,6 +55,10 @@ public final class MainActivity extends Activity implements Session.Ui {
     private TextView pictureStatus;
     void picture(Session s,Bitmap frame){
         if(Session.active!=s||watch==null||still==null)return;
+        if(still.getDrawable()==null){
+            still.setBackgroundColor(Color.BLACK);
+            still.setImageAlpha(255);
+        }
         still.setImageBitmap(frame);
         s.painted();
     }
@@ -2028,7 +2032,8 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(s.desktop())watch.postDelayed(()->{
             if(s.inputGrant!=0&&!s.awaitingPicture&&!prefs.getBoolean("pcGuide23",false))showDesktopGuide(s);
         },3500);
-        watch.postDelayed(()->{if(Session.active==s&&s.phase==WATCH&&!full&&!wheelUsed)fullscreen(true);},5600);
+        // Do not trigger Android's immersive-mode overlay during a desktop codec switch.
+        if(!s.desktop())watch.postDelayed(()->{if(Session.active==s&&s.phase==WATCH&&!full&&!wheelUsed)fullscreen(true);},5600);
         watch.post(this::resized);
     }
     @Override public void audioChanged(){
@@ -2116,7 +2121,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         });
         tool(full?Art.MINIMIZE:Art.EXPAND,Color.WHITE,overlay,full?"Выйти из полноэкранного режима":"На весь экран",
             ()->{wheelUsed=true;fullscreen(!full);});
-        if(s.desktop()&&!side)tool(Art.HELP,Color.WHITE,overlay,"Жесты для ПК",()->showDesktopGuide(s));
+        if(s.desktop()&&!side)tool(Art.SLIDERS,Color.WHITE,overlay,"Параметры просмотра",()->viewerOptions(s));
         if(side){
             tool(Art.SLIDERS,Color.WHITE,overlay,"Параметры просмотра",()->viewerOptions(s));
             if(driving){
