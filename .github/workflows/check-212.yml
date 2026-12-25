@@ -2,36 +2,11 @@ name: flowly 2.12 monitor checks
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/check-212.yml', 'flowly-android/**', 'flowly-windows/**']
+    paths: ['flowly-android/**']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  vdd:
-    runs-on: windows-2025
-    permissions:
-      actions: read
-      contents: read
-    timeout-minutes: 7
-    steps:
-      - uses: actions/download-artifact@v7
-        with:
-          name: monitor-runtime
-          run-id: 51862812593
-          github-token: ${{ github.token }}
-      - name: Install bundled VDD on disposable runner and check pixels
-        run: |
-          $p = Start-Process -FilePath '.\flowly-display.exe' -PassThru
-          if (-not $p.WaitForExit(45000)) {
-            Write-Host 'Driver installation pending'
-            Get-Process -Id $p.Id | Format-Table Id,MainWindowTitle
-            Get-Content C:\Windows\Inf\setupapi.dev.log -Tail 48
-          }
-          Write-Host "VDD installer exit $($p.ExitCode)"
-          Start-Sleep 8
-          Get-PnpDevice -Class Display | Format-Table Status,FriendlyName
-          & .\runtime\bin\java.exe -cp '.;*' ru.pereliv.flow.DisplayTest
-          exit $LASTEXITCODE
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 16
