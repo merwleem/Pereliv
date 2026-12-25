@@ -2,9 +2,9 @@
 
 Хочешь показать фото с телефона на большом экране или скинуть видео на ноутбук? Открой «flowly» на обоих устройствах и выбери второе в списке рядом. Можно просто смотреть трансляцию или разрешить управление — например, чтобы листать фотографии на телефоне мышкой с ПК.
 
-## Скачать flowly 2.12
+## Скачать flowly
 
-[Android 8+ · APK](https://github.com/merwleem/flowly/releases/download/v2.12/flowly-2.12.apk) · [Windows 10/11 x64 · EXE](https://github.com/merwleem/flowly/releases/download/v2.12/flowly-2.12-Windows-x64-Setup.exe)
+[Последний выпуск для Android и Windows](https://github.com/merwleem/flowly/releases/latest) · В разделе **Assets** выбери APK для Android 8+ или EXE для Windows 10/11 x64.
 
 Обнови оба устройства. На Android можно установить APK поверх 2.11. При переходе с 2.9 и 2.10 Preview закрой старую версию и один раз создай пару заново.
 
