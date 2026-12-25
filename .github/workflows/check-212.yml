@@ -1,0 +1,115 @@
+name: flowly 2.12 monitor checks
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/check-212.yml', 'flowly-android/**', 'flowly-windows/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    if: github.repository == 'merwleem/flowly' && github.actor == 'merwleem' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      rev: ${{ steps.apply.outputs.rev }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: apply
+        run: |
+          if [ -f flowly-2.12.patch ]; then
+            echo '12ca9cdbc118e6116932ce25531f8eafa9b8b979f83e9c8d34e10e84f82a6956  flowly-2.12.patch' | sha256sum -c -
+            git apply --index --whitespace=nowarn flowly-2.12.patch
+            git rm flowly-2.12.patch
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'flowly 2.12 · Выбор дисплея, контроль первого кадра и совместимый режим' -m 'Co-authored-by: Codex <codex@openai.com>'
+            git push origin HEAD:main
+          fi
+          echo "rev=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  android:
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.source.outputs.rev }}
+          persist-credentials: false
+      - name: Pairing and APK
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"; export PATH="$JAVA_HOME/bin:$PATH"
+          bash flowly-android/build.sh
+          bash flowly-android/tests/pair.sh
+          bash flowly-android/tests/colors.sh
+      - name: Android tablet API 35
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"; export PATH="$JAVA_HOME/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo setfacl -m u:$USER:rw /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager "$image" 'emulator' > /dev/null
+          echo no | avdmanager create avd --force -n tablet -k "$image" -d pixel_c
+          emulator -avd tablet -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -no-metrics > /tmp/emu.log 2>&1 &
+          timeout 240 adb wait-for-device || { tail /tmp/emu.log; exit 1; }
+          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 2; done
+          adb shell input keyevent 82
+          adb shell wm size 1600x1000
+          adb shell wm density 220
+          timeout 240 bash flowly-android/tests/emulator.sh || { adb logcat -d -s Pereliv AndroidRuntime | tail -70; exit 1; }
+  package:
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.source.outputs.rev }}
+          persist-credentials: false
+      - run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"; export PATH="$JAVA_HOME/bin:$PATH"
+          sudo apt-get -qq update
+          sudo apt-get install -y -qq nsis imagemagick gcc-mingw-w64-x86-64 mingw-w64-common
+          bash flowly-windows/build.sh
+          javac -encoding UTF-8 -cp 'win/dist/*' -d win/dist flowly-windows/tests/DisplayTest.java
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-setup
+          path: flowly-2.12-Windows-x64-Setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: monitor-runtime
+          path: win/dist
+          retention-days: 1
+          compression-level: 1
+  vdd:
+    runs-on: windows-2025
+    needs: package
+    timeout-minutes: 7
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: monitor-runtime
+      - name: Install bundled VDD on disposable runner and check pixels
+        run: |
+          $p = Start-Process -FilePath '.\flowly-display.exe' -Wait -PassThru
+          Write-Host "VDD installer exit $($p.ExitCode)"
+          Start-Sleep 8
+          Get-PnpDevice -Class Display | Format-Table Status,FriendlyName
+          & .\runtime\bin\java.exe -cp '.;*' ru.pereliv.flow.DisplayTest
+          exit $LASTEXITCODE
+  draft:
+    needs: [source, android, vdd]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-setup
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REV: ${{ needs.source.outputs.rev }}
+        run: |
+          gh release create v2.12 flowly-2.12-Windows-x64-Setup.exe --repo merwleem/flowly --target "$REV" --draft --title 'flowly 2.12 · Второй монитор' --notes 'Обнови оба устройства. На Android запроси экран компьютера и выбери «Повтор экрана» или «Второй монитор». Для расширения рабочего стола установи Virtual Display Driver из комплекта flowly на ПК. Выбрать дисплей можно в менеджере мониторов. Если декодер не показывает кадры, flowly переключится на совместимый режим.'
