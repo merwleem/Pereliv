@@ -48,7 +48,15 @@ public class MonitorTest extends Instrumentation {
                 int w=pc.in.readInt(),h=pc.in.readInt();
                 if(w<h||h<32||pc.in.readBoolean())throw new AssertionError("Wrong display profile");
                 pc.desktopStart(640,360);
-                boolean visible=false,painted=false,fallback=false;
+                // One 640x360 baseline Annex B cyan key frame (x264, AUD and repeated headers).
+                // Force the first IDR to race surface creation, then interrupt the stream.
+                byte[] key=android.util.Base64.decode("AAAAAQkQAAAAAWdCwBbaAoC/5cBEAAADAAQAAAMAejxYuoAAAAABaM4PyAAAAWWIhDoRigACFZHAAEDyOAAIecnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJyddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddeAAAAFlAZIiEOhGKAAIVkcAAQPI4AAh5ycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJ1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111114AAAAFlALSIhDoRigACFZHAAEDyOAAIecnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJyddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddeAAAAFlAEYiIQ6EYoAAhWRwABA8jgACHnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXgAAAFlAFoiIQ6EYoAAhWRwABA8jgACHnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXg=",0);
+                pc.config(640,360,android.util.Base64.decode("AAAAAWdCwBbaAoC/5cBEAAADAAQAAAMAejxYuoA=",0),android.util.Base64.decode("AAAAAWjOD8g=",0));
+                for(int n=0;n<12;n++){
+                    pc.frame(key,key.length,1000000+66667L*n,1);
+                    SystemClock.sleep(66);
+                }
+                boolean visible=false,painted=false,fallback=false,avc=false;
                 Bitmap tile=Bitmap.createBitmap(640,360,Bitmap.Config.ARGB_8888);
                 tile.eraseColor(extend?Color.MAGENTA:Color.GREEN);
                 ByteArrayOutputStream data=new ByteArrayOutputStream();
@@ -58,10 +66,19 @@ public class MonitorTest extends Instrumentation {
                     if(event==Link.PING)pc.signal(Link.PING);
                     else if(event==Link.SHOW)visible=true;
                     else if(event==Link.COMPAT){fallback=true;pc.still(data.toByteArray());}
-                    else if(event==Link.PAINTED)painted=true;
+                    else if(event==Link.PAINTED){
+                        if(fallback)painted=true;
+                        else if(!avc){
+                            SystemClock.sleep(500);
+                            Bitmap shot=getUiAutomation().takeScreenshot();
+                            Color tint=Color.valueOf(shot.getPixel(shot.getWidth()/2,shot.getHeight()/2));
+                            if(tint.red()>.2f||tint.green()<.8f||tint.blue()<.8f)throw new AssertionError("AVC screenshot "+tint);
+                            avc=true;
+                        }
+                    }
                     else if(event!=Link.HIDE)throw new AssertionError("Unexpected packet "+event);
                 }
-                if(!visible||!fallback||!painted||!s.compatibility||s.extended!=extend)throw new AssertionError("No first frame");
+                if(!avc||!visible||!fallback||!painted||!s.compatibility||s.extended!=extend)throw new AssertionError("No first frame");
                 SystemClock.sleep(850);
                 Bitmap screen=getUiAutomation().takeScreenshot();
                 Color c=Color.valueOf(screen.getPixel(screen.getWidth()/2,screen.getHeight()/2));
@@ -77,7 +94,7 @@ public class MonitorTest extends Instrumentation {
             History.prefs(ctx).edit().putBoolean("updates",false).putBoolean("motion",false).putInt("tourVersion",27).commit();
             Activity app=startActivitySync(new Intent(ctx,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             test(app,true);test(app,false);
-            out.putString("result","EXTEND_MIRROR_PIXELS_OK");finish(Activity.RESULT_OK,out);
+            out.putString("result","EXTEND_MIRROR_PIXELS_OK AVC_AND_JPEG");finish(Activity.RESULT_OK,out);
         }catch(Throwable failure){
             out.putString("failure",android.util.Log.getStackTraceString(failure));finish(Activity.RESULT_CANCELED,out);
         }
