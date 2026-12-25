@@ -78,11 +78,11 @@ public class MonitorTest extends Instrumentation {
                     }
                     else if(event!=Link.HIDE)throw new AssertionError("Unexpected packet "+event);
                 }
-                if(!avc||!visible||!fallback||!painted||!s.compatibility||s.extended!=extend)throw new AssertionError("No first frame");
+                if(!avc||!visible||!fallback||!painted||!s.compatibility||s.extended!=extend)throw new AssertionError("No first frame, extend="+extend+" visible="+visible+" avc="+avc+" fallback="+fallback+" painted="+painted+" jpeg="+s.compatibility);
                 SystemClock.sleep(850);
                 Bitmap screen=getUiAutomation().takeScreenshot();
                 Color c=Color.valueOf(screen.getPixel(screen.getWidth()/2,screen.getHeight()/2));
-                if(extend?(c.red()<.8f||c.blue()<.8f||c.green()>.2f):(c.green()<.8f||c.red()>.2f))throw new AssertionError("Wrong screenshot "+c);
+                if(extend?(c.red()<.8f||c.blue()<.8f||c.green()>.2f):(c.green()<.8f||c.red()>.2f))throw new AssertionError("extend="+extend+" wrong screenshot "+c);
                 runOnMainSync(()->{s.end(Session.ENDED);Session.active=null;});
             }
         }
@@ -91,7 +91,7 @@ public class MonitorTest extends Instrumentation {
         Bundle out=new Bundle();
         try{
             Context ctx=getTargetContext();
-            History.prefs(ctx).edit().putBoolean("updates",false).putBoolean("motion",false).putInt("tourVersion",27).commit();
+            History.prefs(ctx).edit().putBoolean("updates",false).putBoolean("motion",false).putInt("tourVersion",28).commit();
             Activity app=startActivitySync(new Intent(ctx,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             test(app,true);test(app,false);
             out.putString("result","EXTEND_MIRROR_PIXELS_OK AVC_AND_JPEG");finish(Activity.RESULT_OK,out);
