@@ -213,7 +213,7 @@ final class DisplayTarget implements AutoCloseable {
         for(WinDef.HWND h:windows){
             WinDef.RECT r=new WinDef.RECT();
             if(!u.IsWindowVisible(h)||!u.GetWindowRect(h,r)||!area.contains((r.left+r.right)/2,(r.top+r.bottom)/2))continue;
-            if(remaining.stream().anyMatch(screen->screen.intersects(r.getBounds())))continue;
+            if(remaining.stream().anyMatch(screen->screen.intersects(r.left,r.top,r.right-r.left,r.bottom-r.top)))continue;
             u.SetWindowPos(h,null,offset,offset,0,0,0x4015); // async, no resize, no focus or Z-order change
             offset=offset%140+20;
         }
