@@ -192,30 +192,55 @@ final class Media {
             }
         }
     }
-    // A device-specific DC scales before readback. The encoder's input pipe
-    // provides backpressure, so a slow machine cannot build up a frame queue.
-    void feedDisplay(Process p,Rectangle area){
-        try(DesktopFrames grab=new DesktopFrames(f.display,area.width,area.height,width,height);
-            OutputStream sink=p.getOutputStream()){
-            long step=1000000000L/target,deadline=System.nanoTime();
+    // Use a frame-sized local pipe instead of the small default process stdin.
+    // Bind to the actual encoder PID before sending any screen data.
+    interface Pipes extends com.sun.jna.win32.StdCallLibrary {
+        com.sun.jna.Pointer CreateNamedPipeW(com.sun.jna.WString name,int access,int mode,int count,int out,int in,int timeout,com.sun.jna.Pointer sa);
+        int ConnectNamedPipe(com.sun.jna.Pointer h,com.sun.jna.Pointer overlap);
+        int GetNamedPipeClientProcessId(com.sun.jna.Pointer h,int[] pid);
+        int SetNamedPipeHandleState(com.sun.jna.Pointer h,int[] mode,com.sun.jna.Pointer count,com.sun.jna.Pointer timeout);
+        int WriteFile(com.sun.jna.Pointer h,com.sun.jna.Pointer buf,int size,int[] written,com.sun.jna.Pointer overlap);
+        int CloseHandle(com.sun.jna.Pointer h);
+    }
+    void feedDisplay(Process p,Rectangle area,Pipes api,com.sun.jna.Pointer pipe){
+        try(DesktopFrames grab=new DesktopFrames(f.display,area.width,area.height,width,height)){
+            int[] n={0};
+            long end=System.nanoTime()+3000000000L;
+            api.ConnectNamedPipe(pipe,null);
+            while(api.GetNamedPipeClientProcessId(pipe,n)==0||n[0]==0){
+                int error=com.sun.jna.Native.getLastError();
+                
+                if(System.nanoTime()>end||!p.isAlive())throw new IOException("Encoder unavailable "+error);
+                Thread.sleep(5);
+            }
+            if(api.GetNamedPipeClientProcessId(pipe,n)==0||n[0]!=p.pid()||
+                    api.SetNamedPipeHandleState(pipe,new int[]{0},null,null)==0)throw new IOException("Encoder mismatch");
+            long step=1000000000L/target,deadline=System.nanoTime(),read=0,write=0;
+            int size=width*height*4,count=0;
             while(!f.closed&&!f.compatibility&&p.isAlive()){
                 if(f.paused){Thread.sleep(50);deadline=System.nanoTime();continue;}
-                sink.write(grab.raw(area));
-                sink.flush();
+                long start=System.nanoTime();
+                var bits=grab.raw(area);
+                long captured=System.nanoTime();
+                if(api.WriteFile(pipe,bits,size,n,null)==0||n[0]!=size)throw new IOException("Frame write");
+                read+=captured-start;write+=System.nanoTime()-captured;
+                if(++count==120)System.out.println("VDD capture ms "+read/120e6+" encode pipe ms "+write/120e6);
                 deadline+=step;
                 long left=deadline-System.nanoTime();
                 if(left>0)java.util.concurrent.locks.LockSupport.parkNanos(left);
                 else if(left < -step)deadline=System.nanoTime();
             }
-        }catch(Exception|LinkageError failed){p.destroyForcibly();}
+        }catch(Exception|LinkageError failed){if(!f.closed&&!f.compatibility)System.err.println(failed);p.destroyForcibly();}
+        finally{api.CloseHandle(pipe);}
     }
     void capturePipe(boolean gpu,boolean raw,int sw,int sh)throws Exception{
         dxgi=gpu;
         Rectangle area=f.display==null?new Rectangle(0,0,sw,sh):f.display.area;
         String scale=(width==sw&&height==sh?"":"scale="+width+":"+height+":flags=fast_bilinear,")+"format=yuv420p";
         ArrayList<String> cmd=new ArrayList<>();
+        String path="\\\\.\\pipe\\flowly-"+UUID.randomUUID();
         if(raw)Collections.addAll(cmd,"-filter_threads","2","-f","rawvideo","-pixel_format","bgra","-video_size",width+"x"+height,
-            "-framerate",""+target,"-i","pipe:0","-vf","format=yuv420p");
+            "-framerate",""+target,"-i","file:"+path,"-vf","format=yuv420p");
         else if(gpu)Collections.addAll(cmd,"-filter_complex_threads","2","-filter_complex",
             "ddagrab=output_idx=0:framerate="+target+":draw_mouse=1,hwdownload,format=bgra,"+scale);
         else Collections.addAll(cmd,"-filter_threads","2","-thread_queue_size","2","-probesize","32","-analyzeduration","0","-f","gdigrab","-framerate",""+target,"-draw_mouse","1",
@@ -224,9 +249,14 @@ final class Media {
             "-threads","4","-preset","ultrafast","-tune","zerolatency","-crf",target>=45?"25":"23","-maxrate",width>1500?"11M":"7M","-bufsize","2M",
             "-x264-params","aud=1:repeat-headers=1:keyint="+Math.max(10,target/2)+":scenecut=0:bframes=0",
             "-flush_packets","1","-f","h264","pipe:1");
-        Process p=run(cmd.toArray(String[]::new));
+        Pipes api=raw?com.sun.jna.Native.load("kernel32",Pipes.class):null;
+        var pipe=raw?api.CreateNamedPipeW(new com.sun.jna.WString(path),0x80002,9,1,width*height*4,0,0,null):null;
+        if(raw&&com.sun.jna.Pointer.nativeValue(pipe)==-1)throw new IOException("CreateNamedPipe");
+        Process p;
+        try{p=run(cmd.toArray(String[]::new));}
+        catch(IOException e){if(raw)api.CloseHandle(pipe);throw e;}
+        if(raw)work(()->feedDisplay(p,area,api,pipe));
         if(f.compatibility){p.destroyForcibly();return;}
-        if(raw)work(()->feedDisplay(p,area));
         if(gpu)work(()->{
             try{Thread.sleep(4000);}catch(InterruptedException ignored){}
             if(!shown&&f.process==p)p.destroyForcibly();

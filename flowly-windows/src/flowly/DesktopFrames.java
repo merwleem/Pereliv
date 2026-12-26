@@ -53,9 +53,7 @@ final class DesktopFrames implements AutoCloseable {
     }
     private static final Cursor cursor=Native.load("user32",Cursor.class);
     private final Memory ci=new Memory(24);
-    private byte[] pixels;
-    byte[] raw(java.awt.Rectangle area)throws IOException{
-        if(pixels==null)pixels=new byte[w*h*4];
+    Pointer raw(java.awt.Rectangle area)throws IOException{
         if(g.StretchBlt(buffer,0,0,w,h,source,0,0,sw,sh,0x00CC0020)==0)throw new IOException("StretchBlt");
         ci.setInt(0,24);
         if(cursor.GetCursorInfo(ci)!=0&&ci.getInt(4)==1){
@@ -63,8 +61,7 @@ final class DesktopFrames implements AutoCloseable {
             if(area.contains(x,y))cursor.DrawIconEx(buffer,(x-area.x)*w/sw,(y-area.y)*h/sh,ci.getPointer(8),0,0,0,null,3);
         }
         g.GdiFlush();
-        bits.read(0,pixels,0,pixels.length);
-        return pixels;
+        return bits;
     }
     byte[] next()throws IOException{
         if(g.StretchBlt(buffer,0,0,w,h,source,0,0,sw,sh,0x40CC0020)==0&&
