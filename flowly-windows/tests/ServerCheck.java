@@ -14,7 +14,7 @@ public class ServerCheck {
  static void run()throws Exception{
   InetAddress local=Net.adapters().stream().map(InterfaceAddress::getAddress).findFirst().orElseThrow();
   SwingUtilities.invokeAndWait(()->{
-   App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",false);App.pref.put("bunnyTour","2.12.1");App.pref.putBoolean("near",false);
+   App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",false);App.pref.put("bunnyTour","2.12.2");App.pref.putBoolean("near",false);
    App.appearance();app=new App();app.audio.setSelected(false);
    f=new Flow(app,true,false,null,"","",null,null,null);app.begin(f);
    new javax.swing.Timer(160,e->{
@@ -37,6 +37,12 @@ public class ServerCheck {
   try(DisplayTarget again=DisplayTarget.open(1600,1000)){
    if(!again.valid())throw new AssertionError("Reconnect failed");
    System.out.println("Reconnect OK "+again.area);
+   var m=new com.sun.jna.Memory(220);m.clear();m.setShort(68,(short)220);m.setInt(72,0x20);
+   m.setInt(76,-again.area.width);m.setInt(80,0);
+   var win=com.sun.jna.Native.load("user32",DisplayTarget.Displays.class);
+   int rc=win.ChangeDisplaySettingsExW(again.name(),m,null,1,null);
+   if(rc!=0||again.valid())throw new AssertionError("VDD move "+rc);
+   System.out.println("VDD moved to left before second disconnect");
   }
   Thread.sleep(1800);
   if(GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length!=1)throw new AssertionError("VDD still active on second disconnect");
@@ -53,7 +59,12 @@ public class ServerCheck {
    for(GraphicsDevice d:GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()){
     var gc=d.getDefaultConfiguration();var b=gc.getBounds();if(b.x!=f.display.area.x||b.y!=f.display.area.y)continue;
     panel=new JFrame("flowly test",gc);panel.setUndecorated(true);panel.getContentPane().setBackground(Color.MAGENTA);
-    panel.setBounds(b.x+b.width/4-90,b.y+b.height/4-90,180,180);panel.setAlwaysOnTop(true);panel.setVisible(true);return;
+    panel.setBounds(b.x+b.width/4-90,b.y+b.height/4-90,180,180);panel.setAlwaysOnTop(true);panel.setVisible(true);
+    f.display.move(b.x+b.width/4+24,b.y+b.height/4+24);
+    new javax.swing.Timer(16,e->{
+        if(f.closed){((javax.swing.Timer)e.getSource()).stop();return;}
+        panel.setLocation(b.x+b.width/4-90+(int)(25*Math.sin(System.nanoTime()/1.0e8)),b.y+b.height/4-90);
+    }).start();return;
    }throw new AssertionError("No device");
   });
  }

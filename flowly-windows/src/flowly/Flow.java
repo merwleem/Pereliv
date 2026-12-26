@@ -64,7 +64,10 @@ final class Flow {
     void status(String msg){ui.later(this,()->ui.status.setText(msg));}
     synchronized void stop(String message){
         if(closed)return;
-        closed=true;if(host)revoke();input.shutdownNow();close(server);close(udp);close(socket);
+        closed=true;
+        DisplayTarget output=display;
+        if(output!=null)work(output::close); // independent of a blocked TLS write or encoder
+        if(host)revoke();input.shutdownNow();close(server);close(udp);close(socket);
         if(process!=null)process.destroyForcibly();
         media.closeAudio();
         ui.later(this,()->ui.finish(message));
@@ -105,6 +108,13 @@ final class Flow {
                         status("Подключаем второй монитор…");
                         try{
                             display=DisplayTarget.open(clientWidth,clientHeight);
+                            lastContact=System.nanoTime();
+                            work(()->{
+                                while(!closed){
+                                    try{Thread.sleep(1000);}catch(InterruptedException e){return;}
+                                    if(System.nanoTime()-lastContact>12000000000L)stop("Потеряна связь со вторым экраном");
+                                }
+                            });
                         }catch(IOException|RuntimeException|LinkageError ex){
                             String info=ex instanceof IOException?ex.getMessage():"Не удалось подключить виртуальный дисплей.";
                             try{link.signal(Link.MONITOR_ERROR);}catch(IOException ignored){}
@@ -134,11 +144,13 @@ final class Flow {
             }
         });
     }
+    volatile long lastContact;
     void listen(){
         try{
             link.tls.setSoTimeout(22000);
             while(!closed){
                 int t=link.in.readUnsignedByte();
+                lastContact=System.nanoTime();
                 if(t==Link.PING)link.signal(Link.PING);
                 else if(adaptive&&t==Link.PAINTED){
                     lastPaint=System.nanoTime();

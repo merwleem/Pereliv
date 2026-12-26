@@ -567,7 +567,7 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.12.1",20,INK),17);
+        add(b,label("Обновления · 2.12.2",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
         add(b,label("О программе",20,INK),18);

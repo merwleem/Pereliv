@@ -26,8 +26,10 @@ final class DesktopFrames implements AutoCloseable {
     private Pointer source,buffer,dib,previous,bits;
     private final BufferedImage image;
     private final int sw,sh,w,h;
+    private final java.awt.Rectangle display;
     private final ByteArrayOutputStream data=new ByteArrayOutputStream(256*1024);
     DesktopFrames(DisplayTarget target,int sw,int sh,int w,int h)throws IOException{
+        display=target==null?null:target.area;
         this.sw=sw;this.sh=sh;this.w=w;this.h=h;
         image=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);
         boolean ok=false;
@@ -49,27 +51,40 @@ final class DesktopFrames implements AutoCloseable {
         }finally{if(!ok)close();}
     }
     interface Cursor extends StdCallLibrary {
-        int GetCursorInfo(Pointer info);
-        int DrawIconEx(Pointer dc,int x,int y,Pointer icon,int w,int h,int step,Pointer brush,int flags);
+        int GetPhysicalCursorPos(Pointer point);
     }
     private static final Cursor cursor=Native.load("user32",Cursor.class);
     private final Memory ci=new Memory(24);
+    private void overlay(java.awt.Rectangle area){
+        if(area==null)return;
+        if(cursor.GetPhysicalCursorPos(ci)==0)return;
+        int x=ci.getInt(0),y=ci.getInt(4);
+        if(!area.contains(x,y))return;
+        int px=(x-area.x)*w/sw,py=(y-area.y)*h/sh;
+        // A high-contrast software pointer also works with touch suppression,
+        // driver cursors and scaled desktops. Its tip marks the physical position.
+        for(int j=0;j<25&&py+j<h;j++){
+            int edge=j<17?j:Math.max(4,16-(j-16)*2);
+            for(int i=0;i<=edge&&px+i<w;i++){
+                if(j>=16&&(i<j/2-3||i>j/2+2))continue;
+                boolean rim=i==0||i==edge||j==16||j==24||j>16&&(i==j/2-3||i==j/2+2);
+                bits.setInt(4L*((py+j)*w+px+i),rim?0xff111111:0xffffffff);
+            }
+        }
+    }
     Pointer raw(java.awt.Rectangle area)throws IOException{
         int copied=w==sw&&h==sh?g.BitBlt(buffer,0,0,w,h,source,0,0,0x00CC0020):
                 g.StretchBlt(buffer,0,0,w,h,source,0,0,sw,sh,0x00CC0020);
         if(copied==0)throw new IOException("Display capture failed");
-        ci.setInt(0,24);
-        if(cursor.GetCursorInfo(ci)!=0&&ci.getInt(4)==1){
-            int x=ci.getInt(16),y=ci.getInt(20);
-            if(area.contains(x,y))cursor.DrawIconEx(buffer,(x-area.x)*w/sw,(y-area.y)*h/sh,ci.getPointer(8),0,0,0,null,3);
-        }
         g.GdiFlush();
+        overlay(area);
         return bits;
     }
     byte[] next()throws IOException{
         if(g.StretchBlt(buffer,0,0,w,h,source,0,0,sw,sh,0x40CC0020)==0&&
            g.StretchBlt(buffer,0,0,w,h,source,0,0,sw,sh,0x00CC0020)==0)throw new IOException("StretchBlt");
         g.GdiFlush();
+        overlay(display);
         bits.read(0,((DataBufferInt)image.getRaster().getDataBuffer()).getData(),0,w*h);
         data.reset();
         try(var out=new javax.imageio.stream.MemoryCacheImageOutputStream(data)){

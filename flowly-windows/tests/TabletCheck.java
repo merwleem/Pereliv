@@ -6,6 +6,14 @@ public class TabletCheck {
   var im=ImageIO.read(new ByteArrayInputStream(data));if(im==null)throw new AssertionError("Empty frame");
   var c=new java.awt.Color(im.getRGB(im.getWidth()/4,im.getHeight()/4));
   if(c.getRed()<220||c.getGreen()>30||c.getBlue()<220)throw new AssertionError(format+" missing marker "+c);
+  int white=0,black=0;
+  for(int x=im.getWidth()/4+20;x<im.getWidth()/4+44;x++)for(int y=im.getHeight()/4+20;y<im.getHeight()/4+50;y++){
+   int rgb=im.getRGB(x,y);
+   if(((rgb>>8)&255)>170)white++;
+   if(((rgb>>16)&255)<90&&(rgb&255)<90)black++;
+  }
+  if(white<20||black<5)throw new AssertionError(format+" cursor not visible "+white+" "+black);
+  System.out.println(format+" cursor verified "+white+" "+black);
   System.out.println("Tablet received "+format+" magenta window from VDD "+im.getWidth()+" x "+im.getHeight());
  }
  public static void connect(InetAddress addr,int port,String pin)throws Exception{

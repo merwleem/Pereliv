@@ -18,6 +18,7 @@ final class DisplayTarget implements AutoCloseable {
         int EnumDisplayDevicesW(WString adapter,int index,Pointer device,int flags);
         int EnumDisplaySettingsW(WString name,int mode,Pointer settings);
         int ChangeDisplaySettingsExW(WString name,Pointer settings,Pointer hwnd,int flags,Pointer param);
+        Pointer SetThreadDpiAwarenessContext(Pointer context);
         int SetDisplayConfig(int paths,Pointer pathArray,int modes,Pointer modeArray,int flags);
         int SetPhysicalCursorPos(int x,int y);
     }
@@ -143,7 +144,7 @@ final class DisplayTarget implements AutoCloseable {
         Rectangle target=choice.bounds;
         boolean optimize=App.pref.getBoolean("detachVdd",true)&&width>0&&height>0;
         int hz=0;
-        int preferred=App.pref.getBoolean("monitor60",true)?120:60;
+        int preferred=App.pref.getBoolean("monitor60",true)?144:60;
         if(!choice.attached||optimize){
             Rectangle r=b.mode(choice.name,REGISTRY);
             if(width>0&&height>0){
@@ -154,9 +155,9 @@ final class DisplayTarget implements AutoCloseable {
                     if(candidate.width<800||candidate.width>1920||candidate.height<480||candidate.height>1200)continue;
                     int rate=b.dm.getInt(184);
                     if(rate<60||b.dm.getInt(168)!=32)continue;
-                    if(choice.attached&&(candidate.width>target.width||candidate.height>target.height||target.x<0||target.y<0))continue;
+                    if(choice.attached&&(candidate.width>target.width||candidate.height>target.height||((target.x<0||target.y<0)&&(candidate.width!=target.width||candidate.height!=target.height))))continue;
                     double score=Math.abs(Math.log((double)candidate.width*height/(candidate.height*(double)width)))*3+
-                            Math.abs(Math.log(candidate.width/(double)Math.min(width,cap)))+(rate==preferred?0:rate==60?.05:.1);
+                            Math.abs(Math.log(candidate.width/(double)Math.min(width,cap)))+(rate==preferred?0:rate==120?.01:rate==60?.05:.1);
                     if(score<best){best=score;r=candidate;hz=rate;}
                 }
             }
@@ -171,7 +172,7 @@ final class DisplayTarget implements AutoCloseable {
         current=result;
         boolean ready=false;
         try{
-            if(!result.attachedHere&&(!target.equals(choice.bounds)||hz==120)){
+            if(!result.attachedHere&&(!target.equals(choice.bounds)||hz>=120)){
                 Output before=b.output(choice.index);
                 if(!choice.matches(before)||!choice.bounds.equals(before.bounds))throw new IOException(ENABLE);
                 if(!b.configure(choice.name,target,hz))target.setBounds(choice.bounds);
@@ -198,47 +199,62 @@ final class DisplayTarget implements AutoCloseable {
     }
     private boolean changed,started;
     private final boolean disconnect=App.pref.getBoolean("detachVdd",true);
-    private boolean otherScreen(){
+    // Index, position and resolution can change while a session is open.
+    // Re-identify only the exact adapter and never touch a primary or cloned output.
+    private Output activeTarget(){
         Buffers b=buffers.get();
-        for(int i=0;;i++){
-            Output o=b.output(i);if(o==null)return false;
-            if(!o.name.equals(output.name)&&o.attached&&o.bounds!=null&&!o.bounds.isEmpty()&&!o.bounds.intersects(area))return true;
-        }
-    }
-    private void detach(){
-        Buffers b=buffers.get();
-        if(!valid()||!otherScreen())return;
-        // Keep a list only of visible windows on this VDD. Let Windows migrate
-        // them first, then recover any still stranded outside the remaining desktop.
-        User32 u=User32.INSTANCE;
-        ArrayList<WinDef.HWND> windows=new ArrayList<>();
-        u.EnumWindows((h,unused)->{
-            WinDef.RECT r=new WinDef.RECT();
-            if(u.IsWindowVisible(h)&&u.GetWindowRect(h,r)&&r.right>r.left&&r.bottom>r.top
-                    &&area.contains((r.left+r.right)/2,(r.top+r.bottom)/2))windows.add(h);
-            return true;
-        },null);
-        if(!valid())return;
-        if(!b.configure(output.name,new Rectangle())&&valid()){
-            b.configure(output.name,new Rectangle(area.x,area.y,0,0));
-        }
-        for(int i=0;i<20&&b.mode(output.name,CURRENT)!=null;i++){
-            try{Thread.sleep(50);}catch(InterruptedException e){Thread.currentThread().interrupt();break;}
-        }
-        ArrayList<Rectangle> remaining=new ArrayList<>();
+        Output match=null;
+        ArrayList<Rectangle> others=new ArrayList<>();
         for(int i=0;;i++){
             Output o=b.output(i);if(o==null)break;
-            if(!o.attached||o.bounds==null)continue;
-            if(o.name.equals(output.name)||area.intersects(o.bounds))return;
-            remaining.add(o.bounds);
+            if(!o.attached||o.bounds==null||o.bounds.isEmpty())continue;
+            if(output.matches(o))match=o;
+            else others.add(o.bounds);
         }
-        if(remaining.isEmpty())return;
+        if(match==null||others.isEmpty())return null;
+        for(Rectangle r:others)if(r.intersects(match.bounds))return null;
+        return match;
+    }
+    private void detach(){
+        Pointer old=null;
+        try{
+            try{old=win.SetThreadDpiAwarenessContext(Pointer.createConstant(-4));}catch(UnsatisfiedLinkError ignored){}
+            Output now=activeTarget();if(now==null)return;
+            Rectangle from=now.bounds;
+            User32 u=User32.INSTANCE;
+            ArrayList<WinDef.HWND> windows=new ArrayList<>();
+            u.EnumWindows((h,unused)->{
+                WinDef.RECT r=new WinDef.RECT();
+                if(u.IsWindowVisible(h)&&u.GetWindowRect(h,r)&&r.right>r.left&&r.bottom>r.top
+                    &&from.contains((r.left+r.right)/2,(r.top+r.bottom)/2))windows.add(h);
+                return true;
+            },null);
+            // Move before detaching, even when Windows remembers window locations.
+            recover(windows,from);
+            Buffers b=buffers.get();
+            for(int i=0;i<4;i++){
+                Output current=activeTarget();
+                if(current==null)return;
+                Rectangle r=current.bounds;
+                if(i==2){
+                    b.reset();b.dm.setInt(72,POSITION|WIDTH|HEIGHT);
+                    if(win.ChangeDisplaySettingsExW(current.name,b.dm,null,UPDATE_REGISTRY|0x10000000,null)==0)
+                        win.ChangeDisplaySettingsExW(null,null,null,0,null);
+                }else b.configure(current.name,i%2==0?new Rectangle():new Rectangle(r.x,r.y,0,0));
+                try{Thread.sleep(250L*(i+1));}catch(InterruptedException ignored){}
+                recover(windows,from);
+            }
+            if(activeTarget()!=null)javax.swing.SwingUtilities.invokeLater(()->javax.swing.JOptionPane.showMessageDialog(null,
+                "Windows не отключила виртуальный экран. Выберите его в параметрах дисплея и нажмите «Отключить этот дисплей».","flowly",javax.swing.JOptionPane.WARNING_MESSAGE));
+        }finally{if(old!=null)win.SetThreadDpiAwarenessContext(old);}
+    }
+    private void recover(ArrayList<WinDef.HWND> windows,Rectangle from){
+        User32 u=User32.INSTANCE;
         int offset=20;
         for(WinDef.HWND h:windows){
             WinDef.RECT r=new WinDef.RECT();
-            if(!u.IsWindowVisible(h)||!u.GetWindowRect(h,r)||!area.contains((r.left+r.right)/2,(r.top+r.bottom)/2))continue;
-            if(remaining.stream().anyMatch(screen->screen.intersects(r.left,r.top,r.right-r.left,r.bottom-r.top)))continue;
-            u.SetWindowPos(h,null,offset,offset,0,0,0x4015); // async, no resize, no focus or Z-order change
+            if(!u.IsWindowVisible(h)||!u.GetWindowRect(h,r)||!from.contains((r.left+r.right)/2,(r.top+r.bottom)/2))continue;
+            u.SetWindowPos(h,null,offset,offset,0,0,0x4015);
             offset=offset%140+20;
         }
     }
@@ -265,7 +281,7 @@ final class DisplayTarget implements AutoCloseable {
             if(closed)return;
             try{
                 // Only detach our verified, non-primary VDD. Never disable a physical adapter.
-                if(changed||(started&&disconnect))detach();
+                if((!started&&changed)||(started&&(disconnect||attachedHere)))detach();
             }finally{
                 closed=true;
                 if(current==this)current=null;

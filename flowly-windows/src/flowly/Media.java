@@ -177,6 +177,10 @@ final class Media {
     void compatible(int sw,int sh)throws Exception{
         f.status("Совместимый режим  ·  "+width+" × "+height);
         validateDisplay();
+        if(f.display!=null){
+            try{capturePipe(false,true,sw,sh,true);}catch(IOException ignored){}
+            if(f.closed)return;
+        }
         try(DesktopFrames capture=new DesktopFrames(f.display,sw,sh,width,height)){
             while(!f.closed){
                 if(f.paused){Thread.sleep(100);continue;}
@@ -202,7 +206,7 @@ final class Media {
         int WriteFile(com.sun.jna.Pointer h,com.sun.jna.Pointer buf,int size,int[] written,com.sun.jna.Pointer overlap);
         int CloseHandle(com.sun.jna.Pointer h);
     }
-    void feedDisplay(Process p,Rectangle area,Pipes api,com.sun.jna.Pointer pipe){
+    void feedDisplay(Process p,Rectangle area,Pipes api,com.sun.jna.Pointer pipe,boolean jpeg){
         try(DesktopFrames grab=new DesktopFrames(f.display,area.width,area.height,width,height)){
             int[] n={0};
             long end=System.nanoTime()+3000000000L;
@@ -218,7 +222,7 @@ final class Media {
             long step=1000000000L/target;
             long deadline=System.nanoTime(),read=0;
             int size=width*height*4,count=0;
-            while(!f.closed&&!f.compatibility&&p.isAlive()){
+            while(!f.closed&&(jpeg||!f.compatibility)&&p.isAlive()){
                 if(f.paused){Thread.sleep(50);deadline=System.nanoTime();continue;}
                 long start=System.nanoTime();
                 var bits=grab.raw(area);
@@ -234,19 +238,23 @@ final class Media {
         finally{api.CloseHandle(pipe);}
     }
     void capturePipe(boolean gpu,boolean raw,int sw,int sh)throws Exception{
+        capturePipe(gpu,raw,sw,sh,false);
+    }
+    void capturePipe(boolean gpu,boolean raw,int sw,int sh,boolean jpeg)throws Exception{
         dxgi=gpu;
         Rectangle area=f.display==null?new Rectangle(0,0,sw,sh):f.display.area;
         String scale=(width==sw&&height==sh?"":"scale="+width+":"+height+":flags=fast_bilinear,")+"format=yuv420p";
         ArrayList<String> cmd=new ArrayList<>();
         String path="\\\\.\\pipe\\flowly-"+UUID.randomUUID();
         if(raw)Collections.addAll(cmd,"-filter_threads","2","-f","rawvideo","-pixel_format","bgra","-video_size",width+"x"+height,
-            "-framerate",""+target,"-i","file:"+path,"-vf","format=yuv420p");
+            "-framerate",""+target,"-i","file:"+path,"-vf",jpeg?"format=yuvj420p":"format=yuv420p");
         else if(gpu)Collections.addAll(cmd,"-filter_complex_threads","2","-filter_complex",
             "ddagrab=output_idx=0:framerate="+target+":draw_mouse=1,hwdownload,format=bgra,"+scale);
         else Collections.addAll(cmd,"-filter_threads","2","-thread_queue_size","2","-probesize","32","-analyzeduration","0","-f","gdigrab","-framerate",""+target,"-draw_mouse","1",
             "-offset_x",Integer.toString(area.x),"-offset_y",Integer.toString(area.y),"-video_size",sw+"x"+sh,"-i","desktop","-vf",scale);
-        Collections.addAll(cmd,"-an","-fps_mode","passthrough","-c:v","libx264","-profile:v","baseline",
-            "-threads","4","-preset","ultrafast","-tune","zerolatency","-crf",target>=45?"25":"23","-maxrate",width>1500?"11M":"7M","-bufsize","2M",
+        if(jpeg)Collections.addAll(cmd,"-an","-fps_mode","passthrough","-c:v","mjpeg","-threads","2","-q:v","6","-pix_fmt","yuvj420p","-flush_packets","1","-f","mjpeg","pipe:1");
+        else Collections.addAll(cmd,"-an","-fps_mode","passthrough","-c:v","libx264","-profile:v","baseline",
+            "-threads","4","-preset","ultrafast","-tune","zerolatency","-crf",target>=45?"25":"23","-maxrate",width>1500?"11M":"7M","-bufsize",f.extended?"750k":"2M",
             "-x264-params","aud=1:repeat-headers=1:keyint="+Math.max(10,target/2)+":scenecut=0:bframes=0",
             "-flush_packets","1","-f","h264","pipe:1");
         Pipes api=raw?com.sun.jna.Native.load("kernel32",Pipes.class):null;
@@ -255,7 +263,25 @@ final class Media {
         Process p;
         try{p=run(cmd.toArray(String[]::new));}
         catch(IOException e){if(raw)api.CloseHandle(pipe);throw e;}
-        if(raw)work(()->feedDisplay(p,area,api,pipe));
+        if(raw)work(()->feedDisplay(p,area,api,pipe,jpeg));
+        if(jpeg){
+            try(InputStream stream=new BufferedInputStream(p.getInputStream(),65536)){
+                byte[] jpg=new byte[Link.MAX_FRAME];
+                int n=0,v;
+                while(!f.closed&&(v=stream.read())>=0){
+                    if(n==jpg.length)throw new IOException("JPEG too large");
+                    jpg[n++]=(byte)v;
+                    if(v!=217||n<4||jpg[n-2]!=(byte)255)continue;
+                    validateDisplay();
+                    if(!f.paused){
+                        f.link.still(Arrays.copyOf(jpg,n));
+                        if(!shown){shown=true;f.publishControl();}
+                    }
+                    n=0;
+                }
+            }finally{p.destroyForcibly();}
+            return;
+        }
         if(f.compatibility){p.destroyForcibly();return;}
         if(gpu)work(()->{
             try{Thread.sleep(4000);}catch(InterruptedException ignored){}
