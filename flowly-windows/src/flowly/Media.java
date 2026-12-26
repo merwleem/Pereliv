@@ -216,54 +216,22 @@ final class Media {
             if(api.GetNamedPipeClientProcessId(pipe,n)==0||n[0]!=p.pid()||
                     api.SetNamedPipeHandleState(pipe,new int[]{0},null,null)==0)throw new IOException("Encoder mismatch");
             long step=1000000000L/target;
-            var timeline=new Timeline(System.nanoTime(),step);
-            // Overlap compositor waits on slow displays. Each DC stays on its
-            // creating thread, and writes are serialized in sample order.
-            Thread helper=Thread.ofPlatform().daemon().unstarted(()->{
-                try(DesktopFrames second=new DesktopFrames(f.display,area.width,area.height,width,height)){
-                    produce(p,area,api,pipe,second,timeline);
-                }catch(Exception|LinkageError e){p.destroyForcibly();}
-            });
-            try{
-                if(target>45)helper.start();
-                produce(p,area,api,pipe,grab,timeline);
-            }finally{
-                timeline.done=true;
-                helper.join();
+            long deadline=System.nanoTime(),read=0;
+            int size=width*height*4,count=0;
+            while(!f.closed&&!f.compatibility&&p.isAlive()){
+                if(f.paused){Thread.sleep(50);deadline=System.nanoTime();continue;}
+                long start=System.nanoTime();
+                var bits=grab.raw(area);
+                read+=System.nanoTime()-start;
+                if(++count==120)System.out.println("VDD capture ms "+read/120e6);
+                if(api.WriteFile(pipe,bits,size,n,null)==0||n[0]!=size)throw new IOException("Frame write");
+                deadline+=step;
+                long left=deadline-System.nanoTime();
+                if(left>0)java.util.concurrent.locks.LockSupport.parkNanos(left);
+                else if(left < -step)deadline=System.nanoTime();
             }
         }catch(Exception|LinkageError failed){if(!f.closed&&!f.compatibility)System.err.println(failed);p.destroyForcibly();}
         finally{api.CloseHandle(pipe);}
-    }
-    static final class Timeline {
-        volatile boolean done;
-        final long step;
-        long next,last=Long.MIN_VALUE;
-        Timeline(long start,long step){this.next=start;this.step=step;}
-        synchronized long reserve(){
-            long now=System.nanoTime();
-            if(next<now-step)next=now;
-            long time=next;next+=step;return time;
-        }
-    }
-    void produce(Process p,Rectangle area,Pipes api,com.sun.jna.Pointer pipe,DesktopFrames grab,Timeline clock)throws Exception{
-        int[] written={0};
-        int size=width*height*4,count=0;
-        long read=0;
-        while(!clock.done&&!f.closed&&!f.compatibility&&p.isAlive()){
-            if(f.paused){Thread.sleep(50);continue;}
-            long due=clock.reserve(),left;
-            while((left=due-System.nanoTime())>0)java.util.concurrent.locks.LockSupport.parkNanos(left);
-            if(clock.done||f.closed||f.compatibility)return;
-            long start=System.nanoTime();
-            var bits=grab.raw(area);
-            read+=System.nanoTime()-start;
-            if(++count==120)System.out.println("VDD capture ms "+read/120e6);
-            synchronized(api){
-                if(start<=clock.last||f.paused||f.closed||f.compatibility)continue;
-                clock.last=start;
-                if(api.WriteFile(pipe,bits,size,written,null)==0||written[0]!=size)throw new IOException("Frame write");
-            }
-        }
     }
     void capturePipe(boolean gpu,boolean raw,int sw,int sh)throws Exception{
         dxgi=gpu;

@@ -143,6 +143,7 @@ final class DisplayTarget implements AutoCloseable {
         Rectangle target=choice.bounds;
         boolean optimize=App.pref.getBoolean("detachVdd",true)&&width>0&&height>0;
         int hz=0;
+        int preferred=App.pref.getBoolean("monitor60",true)?120:60;
         if(!choice.attached||optimize){
             Rectangle r=b.mode(choice.name,REGISTRY);
             if(width>0&&height>0){
@@ -155,7 +156,7 @@ final class DisplayTarget implements AutoCloseable {
                     if(rate<60||b.dm.getInt(168)!=32)continue;
                     if(choice.attached&&(candidate.width>target.width||candidate.height>target.height||target.x<0||target.y<0))continue;
                     double score=Math.abs(Math.log((double)candidate.width*height/(candidate.height*(double)width)))*3+
-                            Math.abs(Math.log(candidate.width/(double)Math.min(width,cap)))+(rate==60?0:.05);
+                            Math.abs(Math.log(candidate.width/(double)Math.min(width,cap)))+(rate==preferred?0:rate==60?.05:.1);
                     if(score<best){best=score;r=candidate;hz=rate;}
                 }
             }
@@ -170,7 +171,7 @@ final class DisplayTarget implements AutoCloseable {
         current=result;
         boolean ready=false;
         try{
-            if(!result.attachedHere&&!target.equals(choice.bounds)){
+            if(!result.attachedHere&&(!target.equals(choice.bounds)||hz==120)){
                 Output before=b.output(choice.index);
                 if(!choice.matches(before)||!choice.bounds.equals(before.bounds))throw new IOException(ENABLE);
                 if(!b.configure(choice.name,target,hz))target.setBounds(choice.bounds);
@@ -189,6 +190,8 @@ final class DisplayTarget implements AutoCloseable {
                 }
             }
             if(!result.valid())throw new IOException(ENABLE);
+            b.mode(choice.name,CURRENT);
+            System.out.println("VDD mode "+target+" at "+b.dm.getInt(184)+" Hz");
             result.started=true;ready=true;
             return result;
         }finally{if(!ready)result.close();}
