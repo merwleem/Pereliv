@@ -1,5 +1,6 @@
 name: flowly Windows 2.12.1
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths: ['.github/workflows/monitor-2121.yml','flowly-windows/**']
