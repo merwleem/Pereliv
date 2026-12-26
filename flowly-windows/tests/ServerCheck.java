@@ -34,8 +34,11 @@ public class ServerCheck {
    if(!GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().getDefaultConfiguration().getBounds().intersects(panel.getBounds()))throw new AssertionError("Window stranded");
    panel.dispose();
   });
+  System.out.println("Primary-only confirmed, requesting automatic Extend");
   try(DisplayTarget again=DisplayTarget.open(1600,1000)){
    if(!again.valid())throw new AssertionError("Reconnect failed");
+   Thread.sleep(800);
+   if(GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length!=2||again.area.contains(0,0))throw new AssertionError("Windows did not extend");
    System.out.println("Reconnect OK "+again.area);
    var m=new com.sun.jna.Memory(220);m.clear();m.setShort(68,(short)220);m.setInt(72,0x20);
    m.setInt(76,-again.area.width);m.setInt(80,0);

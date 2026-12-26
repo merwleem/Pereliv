@@ -63,9 +63,10 @@ final class DesktopFrames implements AutoCloseable {
     private final Memory iconInfo=new Memory(32),bitmap=new Memory(32);
     private Pointer lastIcon;
     private int hotX,hotY,iconW,iconH;
+    private final int[] before=new int[32*32],after=new int[32*32];
     private boolean systemCursor(int x,int y){
         ci.setInt(0,24);
-        Pointer icon=cursor.GetCursorInfo(ci)==0?null:ci.getPointer(8);
+        Pointer icon=cursor.GetCursorInfo(ci)==0||(ci.getInt(4)&1)==0?null:ci.getPointer(8);
         if(icon!=null&&drawCursor(icon,x,y))return true;
         // A touch or headless session may suppress the live cursor. IDC_ARROW
         // is the normal pointer from the current user's Windows scheme.
@@ -87,8 +88,17 @@ final class DesktopFrames implements AutoCloseable {
                 if(color!=null)g.DeleteObject(color);
             }
         }
+        int left=Math.max(0,x-hotX),top=Math.max(0,y-hotY);
+        int cols=Math.min(32,w-left),rows=Math.min(32,h-top);
+        for(int i=0;i<rows;i++)bits.read(4L*((top+i)*w+left),before,i*cols,cols);
         boolean ok=cursor.DrawIconEx(buffer,x-hotX,y-hotY,icon,iconW,iconH,0,null,3)!=0;
-        g.GdiFlush();return ok;
+        g.GdiFlush();
+        if(!ok)return false;
+        for(int i=0;i<rows;i++){
+            bits.read(4L*((top+i)*w+left),after,i*cols,cols);
+            for(int j=i*cols;j<(i+1)*cols;j++)if(((before[j]^after[j])&0xffffff)!=0)return true;
+        }
+        return false;
     }
     private void overlay(java.awt.Rectangle area){
         if(area==null)return;

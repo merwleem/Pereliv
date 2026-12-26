@@ -49,7 +49,30 @@ final class DisplayTarget implements AutoCloseable {
             dm.setInt(76,r.x);dm.setInt(80,r.y);dm.setInt(172,r.width);dm.setInt(176,r.height);
             return win.ChangeDisplaySettingsExW(name,dm,null,UPDATE_REGISTRY,null)==0;
         }
+        boolean extendPair(Output out){
+            if(output(2)!=null||!out.matches(output(out.index)))return false;
+            Output primary=output(1-out.index);
+            if(primary==null||!primary.attached||primary.bounds==null||!primary.bounds.contains(0,0))return false;
+            int rc=win.SetDisplayConfig(0,null,0,null,0x80|0x4);
+            System.out.println("Request Windows Extend topology: "+rc);
+            if(rc!=0)return false;
+            for(int i=0;i<30;i++){
+                Output current=output(out.index);
+                if(out.matches(current)&&current.attached&&current.bounds!=null&&!current.bounds.isEmpty()&&
+                        !current.bounds.intersects(primary.bounds))return true;
+                try{Thread.sleep(100);}catch(InterruptedException ex){Thread.currentThread().interrupt();break;}
+            }
+            return false;
+        }
         boolean attach(Output out,Rectangle target,int hz,boolean onlyPair){
+            // Prefer the Windows equivalent of Win+P > Extend. On multi-monitor
+            // setups leave the other outputs alone and enable only this VDD.
+            if(onlyPair&&extendPair(out)){
+                Output active=output(out.index);
+                if(!out.matches(active)||!active.attached||active.bounds==null)return false;
+                if(!configure(out.name,target,hz))target.setBounds(active.bounds);
+                return true;
+            }
             for(int i=0;i<512;i++){
                 Rectangle r=mode(out.name,i);if(r==null)break;
                 if(r.width!=target.width||r.height!=target.height||dm.getInt(168)!=32||
@@ -59,15 +82,7 @@ final class DisplayTarget implements AutoCloseable {
                 if(win.ChangeDisplaySettingsExW(out.name,dm,null,UPDATE_REGISTRY,null)==0)return true;
                 break;
             }
-            if(configure(out.name,target,hz)||configure(out.name,target))return true;
-            // Windows can reject legacy mode changes on a disconnected indirect display.
-            // Only request system-wide Extend for one primary and one known VDD.
-            if(!onlyPair||output(2)!=null||!out.matches(output(out.index)))return false;
-            if(win.SetDisplayConfig(0,null,0,null,0x80|0x4)!=0)return false;
-            Output active=output(out.index);
-            if(!out.matches(active)||!active.attached||active.bounds==null)return false;
-            if(!active.bounds.equals(target)&&!configure(out.name,target,hz))target.setBounds(active.bounds);
-            return true;
+            return configure(out.name,target,hz)||configure(out.name,target);
         }
         boolean virtual(){
             String id=dd.getWideString(328).toUpperCase(Locale.ROOT);
@@ -162,7 +177,11 @@ final class DisplayTarget implements AutoCloseable {
                 }
             }
             if(r==null||r.isEmpty())r=b.mode(choice.name,0);
-            if(r==null||r.isEmpty())throw new IOException(ENABLE);
+            if(r==null||r.isEmpty()){
+                if(choice.attached)throw new IOException(ENABLE);
+                // Some disconnected adapters expose modes only after extension.
+                r=new Rectangle(0,0,1280,720);
+            }
             if(!choice.attached)target=new Rectangle(edge.x+edge.width,edge.y,r.width,r.height);
             else if(hz>0)target=new Rectangle(choice.bounds.x,choice.bounds.y,r.width,r.height);
         }
@@ -180,8 +199,9 @@ final class DisplayTarget implements AutoCloseable {
             }
             if(result.attachedHere){
                 Output before=b.output(choice.index);
-                if(!choice.matches(before)||before.attached||!b.attach(choice,target,hz,desktop.size()==1&&choices.size()==1))throw new IOException(ENABLE);
+                if(!choice.matches(before)||before.attached)throw new IOException(ENABLE);
                 result.changed=true;
+                if(!b.attach(choice,target,hz,desktop.size()==1&&choices.size()==1))throw new IOException(ENABLE);
             }
             if(result.changed){
                 for(int attempt=0;attempt<24&&!result.valid();attempt++){
@@ -189,6 +209,11 @@ final class DisplayTarget implements AutoCloseable {
                         Thread.currentThread().interrupt();throw new IOException(ENABLE,ex);
                     }
                 }
+            }
+            if(!result.valid()&&result.attachedHere){
+                Output actual=result.activeTarget();
+                if(actual==null&&desktop.size()==1&&b.extendPair(choice))actual=result.activeTarget();
+                if(actual!=null)target.setBounds(actual.bounds);
             }
             if(!result.valid())throw new IOException(ENABLE);
             b.mode(choice.name,CURRENT);

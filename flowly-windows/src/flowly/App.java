@@ -546,8 +546,8 @@ public final class App extends JFrame {
         monitorRate.addActionListener(e->pref.putInt("monitorRate",monitorRate.getSelectedIndex()));
         add(b,monitorRate,8);
         add(b,check("detachVdd","Отключать VDD после сеанса",true,()->{}),8);
-        add(b,label("Драйвер уже в комплекте. В Windows",14,FAINT),8);
-        add(b,label("выберите «Расширить» для дисплея VDD.",14,FAINT),2);
+        add(b,label("При подключении flowly автоматически",14,FAINT),8);
+        add(b,label("включит режим «Расширить».",14,FAINT),2);
         add(b,button("Менеджер мониторов",SOFT,INK,this::monitorManager),10);
         add(b,button("Установить драйвер",PURPLE,onPrimary,()->Driver.offer(this)),10);
         add(b,button("Сайт Virtual Display Driver ↗",SOFT,INK,()->{
