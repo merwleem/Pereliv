@@ -225,7 +225,9 @@ public final class App extends JFrame {
         discover();home(0);setVisible(true);
         if(pref.getBoolean("listen",true))startStandby();
         new Welcome(this,brand).begin();
-        new javax.swing.Timer(21600000,e->{if(pref.getBoolean("updates",true)&&job==null)update(false);}).start();
+        new javax.swing.Timer(60000,e->{
+            if(pref.getBoolean("updates",true)&&job==null&&System.currentTimeMillis()>=nextUpdate)update(false);
+        }).start();
     }
     void home(int page){
         ((MotionPane)body).enter(page>=tab?1:-1);nearList=null;tab=page;body.removeAll();pin.setText("");
@@ -381,6 +383,7 @@ public final class App extends JFrame {
         if(max)maximize();
         boolean leaving=recorded!=null&&!recorded.files;
         canvas.release();canvas.frame=null;recorded=null;job=null;status.setText(msg);home(tab);
+        if(pendingUpdate!=null)SwingUtilities.invokeLater(this::offerUpdate);
         if(leaving){
             root.validate();
             ((MotionPane)body).transition(false);
@@ -571,7 +574,7 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.13",20,INK),17);
+        add(b,label("Обновления · 2.14",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
         add(b,label("О программе",20,INK),18);
@@ -675,25 +678,56 @@ public final class App extends JFrame {
     }
     static int monitorRateIndex(){return Math.max(0,Math.min(3,pref.getInt("monitorRate",pref.getBoolean("monitor60",true)?3:0)));}
     static int monitorFPS(){return new int[]{0,60,90,120}[monitorRateIndex()];}
+    long nextUpdate;
+    boolean manualUpdate;
+    Release pendingUpdate;
+    File pendingInstaller;
+    void offerUpdate(){
+        if(job!=null||pendingUpdate==null)return;
+        Release release=pendingUpdate;File installer=pendingInstaller;
+        pendingUpdate=null;pendingInstaller=null;
+        if(JOptionPane.showConfirmDialog(this,"Установить flowly "+release.version+"? Приложение закроется.","Обновление",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;
+        if(job!=null){pendingUpdate=release;pendingInstaller=installer;return;}
+        status.setText("Проверяем установщик…");
+        work(()->{
+            try{
+                if(!release.verified(installer))throw new IOException();
+                SwingUtilities.invokeLater(()->{
+                    if(job!=null){pendingUpdate=release;pendingInstaller=installer;return;}
+                    try{new ProcessBuilder(installer.getAbsolutePath()).directory(installer.getParentFile()).start();System.exit(0);}
+                    catch(IOException e){status.setText("Не удалось запустить установщик");}
+                });
+            }catch(Exception e){SwingUtilities.invokeLater(()->status.setText("Проверка установщика не прошла. Скачайте обновление заново."));}
+        });
+    }
     void update(boolean manual){
-        if(updating)return;updating=true;if(manual)status.setText("Проверяем GitHub…");
+        manualUpdate|=manual;
+        if(updating){if(manual)status.setText("Проверка или загрузка уже идёт…");return;}
+        updating=true;if(manual)status.setText("Проверяем GitHub…");
         work(()->{
             try{
                 Release r=Release.latest(true);
-                if(r==null){if(manual)SwingUtilities.invokeLater(()->status.setText("Новых версий нет"));return;}
+                if(r==null){
+                    SwingUtilities.invokeLater(()->{
+                        nextUpdate=System.currentTimeMillis()+3600000;
+                        if(manualUpdate)status.setText("Установлена последняя версия");
+                    });return;
+                }
+                SwingUtilities.invokeLater(()->status.setText("Скачиваем flowly "+r.version+"…"));
                 Path dir=folder.getParent().resolve("updates");Files.createDirectories(dir);
                 File file=dir.resolve(r.filename).toFile();r.download(file);
                 SwingUtilities.invokeLater(()->{
-                    status.setText("Скачано обновление "+r.version);
-                    if(job==null&&JOptionPane.showConfirmDialog(this,"Установить flowly "+r.version+"? Приложение закроется.","Обновление",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION){
-                        try{new ProcessBuilder(file.getAbsolutePath()).start();System.exit(0);}catch(Exception e){status.setText("Не удалось запустить установщик");}
-                    }
+                    nextUpdate=System.currentTimeMillis()+3600000;
+                    pendingUpdate=r;pendingInstaller=file;
+                    status.setText("Обновление "+r.version+" скачано");
+                    offerUpdate();
                 });
-            }catch(Exception e){if(manual)SwingUtilities.invokeLater(()->{
-                status.setText("Обновление недоступно");
-                if(JOptionPane.showConfirmDialog(this,"Не удалось проверить релиз. Открыть GitHub в браузере?","flowly",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION)
+            }catch(Exception e){SwingUtilities.invokeLater(()->{
+                nextUpdate=System.currentTimeMillis()+900000;
+                if(job==null)status.setText("Обновление недоступно. Повтор через 15 минут.");
+                if(manualUpdate&&JOptionPane.showConfirmDialog(this,"Не удалось получить обновление. Открыть GitHub?","flowly",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION)
                     try{Desktop.getDesktop().browse(URI.create(Release.page));}catch(Exception ignored){}
-            });}finally{SwingUtilities.invokeLater(()->updating=false);}
+            });}finally{SwingUtilities.invokeLater(()->{updating=false;manualUpdate=false;});}
         });
     }
     void standby(){

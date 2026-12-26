@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="ru.merwleem.flowly" android:versionCode="29" android:versionName="2.13">
+    package="ru.merwleem.flowly.stable" android:versionCode="30" android:versionName="2.14">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
@@ -14,10 +14,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
-    <application android:label="flowly" android:icon="@mipmap/launcher" android:roundIcon="@mipmap/launcher"
+    <application android:label="flowly Stable" android:icon="@mipmap/launcher" android:roundIcon="@mipmap/launcher"
         android:theme="@style/AppTheme" android:allowBackup="false" android:usesCleartextTraffic="false"
         android:resizeableActivity="true" android:supportsRtl="true" android:hardwareAccelerated="true">
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+        <activity android:name="ru.merwleem.flowly.MainActivity" android:exported="true" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout|uiMode|density"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -25,21 +25,21 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <activity android:name=".MonitorActivity" android:exported="false"
+        <activity android:name="ru.merwleem.flowly.MonitorActivity" android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar"
-            android:taskAffinity="ru.merwleem.flowly.monitor" android:excludeFromRecents="true"
+            android:taskAffinity="ru.merwleem.flowly.stable.monitor" android:excludeFromRecents="true"
             android:launchMode="singleTask" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout|uiMode|density"/>
-        <provider android:name=".Inbox" android:authorities="ru.merwleem.flowly.inbox" android:exported="false" android:grantUriPermissions="true"/>
-        <service android:name=".ViewerService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
-        <service android:name=".Standby" android:exported="false" android:foregroundServiceType="connectedDevice"/>
-        <service android:name=".TouchService" android:label="flowly · Управление экраном"
+        <provider android:name="ru.merwleem.flowly.Inbox" android:authorities="ru.merwleem.flowly.stable.inbox" android:exported="false" android:grantUriPermissions="true"/>
+        <service android:name="ru.merwleem.flowly.ViewerService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+        <service android:name="ru.merwleem.flowly.Standby" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+        <service android:name="ru.merwleem.flowly.TouchService" android:label="flowly Stable · Управление экраном"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/touch_service" />
         </service>
-        <service android:name=".ScreenService" android:exported="false"
+        <service android:name="ru.merwleem.flowly.ScreenService" android:exported="false"
             android:stopWithTask="true" android:foregroundServiceType="mediaProjection"/>
     </application>
 </manifest>

@@ -156,7 +156,9 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(Standby.running==null&&Trusted.store(this).getBoolean("listen",true)&&!Trusted.keys(this).isEmpty()
             &&(Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)
             &&ViewerService.blocked(this)==null)startWaiting();
-        if(near==null)discover();renderNear();if(prefs.getBoolean("updates",true)&&System.currentTimeMillis()-prefs.getLong("updateTime",0)>21600000L)update(false);unlockViewer();
+        if(near==null)discover();renderNear();
+        handler.removeCallbacks(updateTick);handler.postDelayed(updateTick,2500);
+        unlockViewer();
         Session active=Session.active;
         if(active!=null&&active.monitor){redraw();return;}
         if(active!=null&&!active.host&&(active.phase==WATCH||active.phase==PENDING))ViewerService.keep(active);
@@ -1379,15 +1381,37 @@ public final class MainActivity extends Activity implements Session.Ui {
             add(content,button(cancel,0,soft,ink,dialog::dismiss),8);
         });
     }
+    private final Runnable updateTick=new Runnable(){
+        public void run(){
+            if(!resumed||isFinishing()||isDestroyed())return;
+            if(Session.active==null&&drop==null&&prefs.getBoolean("updates",true)&&System.currentTimeMillis()-prefs.getLong("updateTime",0)>3600000L)update(false);
+            handler.postDelayed(this,60000);
+        }
+    };
+    private android.net.Uri pendingInstall;
+    private void installUpdate(android.net.Uri uri){
+        if(!getPackageManager().canRequestPackageInstalls()){
+            pendingInstall=uri;
+            prefs.edit().putBoolean("resumeInstall",true).apply();
+            try{startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.parse("package:"+getPackageName())),928);}
+            catch(RuntimeException missing){prefs.edit().remove("resumeInstall").apply();toast("Разрешите установку из flowly Stable в настройках Android");}
+            return;
+        }
+        openDocument(uri,"application/vnd.android.package-archive");
+    }
+    boolean manualUpdate;
     void update(boolean manual){
-        if(checking)return;checking=true;
+        manualUpdate|=manual;
+        if(checking){if(manual)toast("Проверка уже идёт");return;}checking=true;
         if(manual)toast("Проверяем GitHub…");
 
         Lan.work("update",()->{
             try{
                 Release r=Release.latest(false);
                 prefs.edit().putLong("updateTime",System.currentTimeMillis()).apply();
-                if(r==null){if(manual)handler.post(()->toast("Новых версий нет"));return;}
+                if(r==null){handler.post(()->{if(manualUpdate)toast("Новых версий нет");});return;}
+                if(manual)handler.post(()->toast("Скачиваем flowly "+r.version+"…"));
                 android.net.Uri uri=Inbox.create(this,r.filename);
                 java.io.File file=Inbox.items.get(uri);r.download(file);
                 android.content.pm.PackageInfo info=getPackageManager().getPackageArchiveInfo(file.getPath(),PackageManager.GET_SIGNATURES);
@@ -1400,12 +1424,12 @@ public final class MainActivity extends Activity implements Session.Ui {
                     }
                     updatePrompt("flowly "+r.version,"Обновление скачано. Установить сейчас?",
                         "Установить",Art.DOWN,"Позже",
-                        ()->openDocument(uri,"application/vnd.android.package-archive"));
+                        ()->installUpdate(uri));
                 });
             }catch(Exception e){
-                prefs.edit().putLong("updateTime",System.currentTimeMillis()-20700000L).apply();
-                if(manual)handler.post(()->{
-                    if(!resumed||isFinishing()||isDestroyed())return;
+                prefs.edit().putLong("updateTime",System.currentTimeMillis()-2700000L).apply();
+                handler.post(()->{
+                    if(!manualUpdate||!resumed||isFinishing()||isDestroyed())return;
                     updatePrompt("Не удалось обновить flowly",
                         "Не получилось скачать или проверить обновление. Попробуйте позже или откройте страницу релизов на GitHub.",
                         "Открыть GitHub",Art.LINK,"Закрыть",()->{
@@ -1414,7 +1438,7 @@ public final class MainActivity extends Activity implements Session.Ui {
                         });
                 });
             }
-            finally{handler.post(()->checking=false);}
+            finally{handler.post(()->{checking=false;manualUpdate=false;});}
         });
     }
     private void palette(){
@@ -1504,7 +1528,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
         section(right,"О программе",20);
         add(right,option(Art.INFO,"О flowly","Версия, лицензии и сертификат",true,true,this::about),8);
-        add(right,center("flowly  ·  2.13",14,muted,450),24);
+        add(right,center("flowly  ·  2.14",14,muted,450),24);
         TextView credit=center("developed by merwleem :P",14,primary,500);
         credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
         credit.setMinHeight(d(48));
@@ -1552,7 +1576,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         }catch(Exception e){toast("Не удалось прочитать сертификат приложения");}
     }
     private void about(){
-        sheet("О программе","flowly 2.13  ·  Android\nРазработчик — merwleem",(dlg,col)->{
+        sheet("О программе","flowly 2.14  ·  Android\nРазработчик — merwleem",(dlg,col)->{
             add(col,button("Сертификат APK",Art.LOCK,primary,onPrimary,this::certificate),18);
             section(col,"Лицензии и уведомления",20);
             add(col,option(Art.PALETTE,"Material Components 1.13.0","Color Utilities · Apache 2.0",true,false,
@@ -1822,6 +1846,14 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==928){
+            prefs.edit().remove("resumeInstall").apply();
+            android.net.Uri uri=pendingInstall;pendingInstall=null;
+            if(!getPackageManager().canRequestPackageInstalls()){toast("Установка не разрешена");return;}
+            if(uri!=null&&Inbox.items.containsKey(uri))installUpdate(uri);
+            else handler.post(()->update(true));
+            return;
+        }
         if(requestCode==FOLDER_PICK){
             if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null){
                 try{

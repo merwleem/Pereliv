@@ -6,7 +6,7 @@ import java.awt.event.*;
 import static ru.pereliv.flow.App.*;
 
 final class Welcome extends JComponent {
-    static final String VERSION="2.13";
+    static final String VERSION="2.14";
     final App app;
     final JLabel target;
     long start;

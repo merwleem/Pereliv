@@ -25,15 +25,15 @@ echo "6d5e1cbb67c05bcdcbbf84005787dafd354a155f59a4d3800fd45fa7eb3689f5  $MAT" | 
 unzip -p "$MAT" classes.jar > "$WORK/colors.jar"
 zip -q -d "$WORK/colors.jar" '*' -x 'com/google/android/material/color/utilities/*.class'
 "$BT/aapt2" compile --dir res -o "$WORK/res.zip"
-"$BT/aapt2" link -I "$API" -o "$WORK/app.apk" --manifest AndroidManifest.xml --java "$WORK/gen" -A assets "$WORK/res.zip"
+"$BT/aapt2" link --custom-package ru.merwleem.flowly -I "$API" -o "$WORK/app.apk" --manifest AndroidManifest.xml --java "$WORK/gen" -A assets "$WORK/res.zip"
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -bootclasspath "$BT/core-lambda-stubs.jar:$API" -cp "$ZX:$BC:$WORK/colors.jar" -d "$WORK/classes" $(find src "$WORK/gen" -name '*.java')
 (cd "$WORK/classes" && zip -qr "$WORK/code.jar" .)
 java -Xmx1700m -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 26 --lib "$API" --pg-conf proguard.pro --output "$WORK/dex" "$WORK/code.jar" "$ZX" "$BC" "$WORK/colors.jar"
 (cd "$WORK/dex" && zip -q "$WORK/app.apk" classes*.dex)
 "$BT/zipalign" -f -p 4 "$WORK/app.apk" "$WORK/aligned.apk"
-cp "$WORK/aligned.apk" "$B/flowly-2.13-unsigned.apk"
+cp "$WORK/aligned.apk" "$B/flowly-2.14-unsigned.apk"
 if [[ -n "${KEYSTORE:-}" ]]; then
-    bash sign.sh "$B/flowly-2.13-unsigned.apk" "$B/flowly-2.13.apk"
+    bash sign.sh "$B/flowly-2.14-unsigned.apk" "$B/flowly-2.14-stable.apk"
 else
     echo "Unsigned APK in $B. Supply the original KEYSTORE to sign the release."
 fi
