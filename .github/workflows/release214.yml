@@ -19,10 +19,16 @@ jobs:
           set -eu
           echo 'ea0ed42d65d5a7f1c6283431adf682dfe90d1ca36e6d71138a4dff9301a465cf  flowly-2.14-stable.apk' | sha256sum -c -
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" ANDROID_USER_HOME="$RUNNER_TEMP/android"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
           sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' > /tmp/sdk.log
           echo no | avdmanager create avd --force -n flowtest -k 'system-images;android-35;google_apis;x86_64'
-          if [ -w /dev/kvm ]; then launch=(); else launch=(sudo -n runuser -u "$USER" -g kvm -- env HOME="$HOME" ANDROID_HOME="$ANDROID_HOME" PATH="$PATH"); fi
+          test -f "$ANDROID_AVD_HOME/flowtest.ini"
+          if [ -w /dev/kvm ]; then launch=(); else launch=(sudo -n runuser -u "$USER" -g kvm -- env HOME="$HOME" ANDROID_USER_HOME="$ANDROID_USER_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" ANDROID_HOME="$ANDROID_HOME" PATH="$PATH"); fi
           "${launch[@]}" "$ANDROID_HOME/emulator/emulator" -avd flowtest -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
+          pid=$!
+          sleep 5
+          kill -0 "$pid" || { cat /tmp/emulator.log; exit 1; }
           curl -fsSL --retry 3 https://github.com/merwleem/flowly/releases/download/v2.12/flowly-2.12.apk -o old.apk
           timeout 140 adb wait-for-device || { tail /tmp/emulator.log; exit 1; }
           for n in {1..100}; do if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then break; fi; sleep 2; done
