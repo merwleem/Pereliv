@@ -1,0 +1,154 @@
+diff --git a/flowly-windows/src/flowly/App.java b/flowly-windows/src/flowly/App.java
+index 73f69c2..d3c12d3 100644
+--- a/flowly-windows/src/flowly/App.java
++++ b/flowly-windows/src/flowly/App.java
+@@ -546,8 +546,8 @@ public final class App extends JFrame {
+         monitorRate.addActionListener(e->pref.putInt("monitorRate",monitorRate.getSelectedIndex()));
+         add(b,monitorRate,8);
+         add(b,check("detachVdd","Отключать VDD после сеанса",true,()->{}),8);
+-        add(b,label("Драйвер уже в комплекте. В Windows",14,FAINT),8);
+-        add(b,label("выберите «Расширить» для дисплея VDD.",14,FAINT),2);
++        add(b,label("При подключении flowly автоматически",14,FAINT),8);
++        add(b,label("включит режим «Расширить».",14,FAINT),2);
+         add(b,button("Менеджер мониторов",SOFT,INK,this::monitorManager),10);
+         add(b,button("Установить драйвер",PURPLE,onPrimary,()->Driver.offer(this)),10);
+         add(b,button("Сайт Virtual Display Driver ↗",SOFT,INK,()->{
+diff --git a/flowly-windows/src/flowly/DesktopFrames.java b/flowly-windows/src/flowly/DesktopFrames.java
+index bf6f02a..c572f01 100644
+--- a/flowly-windows/src/flowly/DesktopFrames.java
++++ b/flowly-windows/src/flowly/DesktopFrames.java
+@@ -63,9 +63,10 @@ final class DesktopFrames implements AutoCloseable {
+     private final Memory iconInfo=new Memory(32),bitmap=new Memory(32);
+     private Pointer lastIcon;
+     private int hotX,hotY,iconW,iconH;
++    private final int[] before=new int[32*32],after=new int[32*32];
+     private boolean systemCursor(int x,int y){
+         ci.setInt(0,24);
+-        Pointer icon=cursor.GetCursorInfo(ci)==0?null:ci.getPointer(8);
++        Pointer icon=cursor.GetCursorInfo(ci)==0||(ci.getInt(4)&1)==0?null:ci.getPointer(8);
+         if(icon!=null&&drawCursor(icon,x,y))return true;
+         // A touch or headless session may suppress the live cursor. IDC_ARROW
+         // is the normal pointer from the current user's Windows scheme.
+@@ -87,8 +88,17 @@ final class DesktopFrames implements AutoCloseable {
+                 if(color!=null)g.DeleteObject(color);
+             }
+         }
++        int left=Math.max(0,x-hotX),top=Math.max(0,y-hotY);
++        int cols=Math.min(32,w-left),rows=Math.min(32,h-top);
++        for(int i=0;i<rows;i++)bits.read(4L*((top+i)*w+left),before,i*cols,cols);
+         boolean ok=cursor.DrawIconEx(buffer,x-hotX,y-hotY,icon,iconW,iconH,0,null,3)!=0;
+-        g.GdiFlush();return ok;
++        g.GdiFlush();
++        if(!ok)return false;
++        for(int i=0;i<rows;i++){
++            bits.read(4L*((top+i)*w+left),after,i*cols,cols);
++            for(int j=i*cols;j<(i+1)*cols;j++)if(((before[j]^after[j])&0xffffff)!=0)return true;
++        }
++        return false;
+     }
+     private void overlay(java.awt.Rectangle area){
+         if(area==null)return;
+diff --git a/flowly-windows/src/flowly/DisplayTarget.java b/flowly-windows/src/flowly/DisplayTarget.java
+index 6ee7a9a..8d3a786 100644
+--- a/flowly-windows/src/flowly/DisplayTarget.java
++++ b/flowly-windows/src/flowly/DisplayTarget.java
+@@ -49,7 +49,30 @@ final class DisplayTarget implements AutoCloseable {
+             dm.setInt(76,r.x);dm.setInt(80,r.y);dm.setInt(172,r.width);dm.setInt(176,r.height);
+             return win.ChangeDisplaySettingsExW(name,dm,null,UPDATE_REGISTRY,null)==0;
+         }
++        boolean extendPair(Output out){
++            if(output(2)!=null||!out.matches(output(out.index)))return false;
++            Output primary=output(1-out.index);
++            if(primary==null||!primary.attached||primary.bounds==null||!primary.bounds.contains(0,0))return false;
++            int rc=win.SetDisplayConfig(0,null,0,null,0x80|0x4);
++            System.out.println("Request Windows Extend topology: "+rc);
++            if(rc!=0)return false;
++            for(int i=0;i<30;i++){
++                Output current=output(out.index);
++                if(out.matches(current)&&current.attached&&current.bounds!=null&&!current.bounds.isEmpty()&&
++                        !current.bounds.intersects(primary.bounds))return true;
++                try{Thread.sleep(100);}catch(InterruptedException ex){Thread.currentThread().interrupt();break;}
++            }
++            return false;
++        }
+         boolean attach(Output out,Rectangle target,int hz,boolean onlyPair){
++            // Prefer the Windows equivalent of Win+P > Extend. On multi-monitor
++            // setups leave the other outputs alone and enable only this VDD.
++            if(onlyPair&&extendPair(out)){
++                Output active=output(out.index);
++                if(!out.matches(active)||!active.attached||active.bounds==null)return false;
++                if(!configure(out.name,target,hz))target.setBounds(active.bounds);
++                return true;
++            }
+             for(int i=0;i<512;i++){
+                 Rectangle r=mode(out.name,i);if(r==null)break;
+                 if(r.width!=target.width||r.height!=target.height||dm.getInt(168)!=32||
+@@ -59,15 +82,7 @@ final class DisplayTarget implements AutoCloseable {
+                 if(win.ChangeDisplaySettingsExW(out.name,dm,null,UPDATE_REGISTRY,null)==0)return true;
+                 break;
+             }
+-            if(configure(out.name,target,hz)||configure(out.name,target))return true;
+-            // Windows can reject legacy mode changes on a disconnected indirect display.
+-            // Only request system-wide Extend for one primary and one known VDD.
+-            if(!onlyPair||output(2)!=null||!out.matches(output(out.index)))return false;
+-            if(win.SetDisplayConfig(0,null,0,null,0x80|0x4)!=0)return false;
+-            Output active=output(out.index);
+-            if(!out.matches(active)||!active.attached||active.bounds==null)return false;
+-            if(!active.bounds.equals(target)&&!configure(out.name,target,hz))target.setBounds(active.bounds);
+-            return true;
++            return configure(out.name,target,hz)||configure(out.name,target);
+         }
+         boolean virtual(){
+             String id=dd.getWideString(328).toUpperCase(Locale.ROOT);
+@@ -162,7 +177,11 @@ final class DisplayTarget implements AutoCloseable {
+                 }
+             }
+             if(r==null||r.isEmpty())r=b.mode(choice.name,0);
+-            if(r==null||r.isEmpty())throw new IOException(ENABLE);
++            if(r==null||r.isEmpty()){
++                if(choice.attached)throw new IOException(ENABLE);
++                // Some disconnected adapters expose modes only after extension.
++                r=new Rectangle(0,0,1280,720);
++            }
+             if(!choice.attached)target=new Rectangle(edge.x+edge.width,edge.y,r.width,r.height);
+             else if(hz>0)target=new Rectangle(choice.bounds.x,choice.bounds.y,r.width,r.height);
+         }
+@@ -180,8 +199,9 @@ final class DisplayTarget implements AutoCloseable {
+             }
+             if(result.attachedHere){
+                 Output before=b.output(choice.index);
+-                if(!choice.matches(before)||before.attached||!b.attach(choice,target,hz,desktop.size()==1&&choices.size()==1))throw new IOException(ENABLE);
++                if(!choice.matches(before)||before.attached)throw new IOException(ENABLE);
+                 result.changed=true;
++                if(!b.attach(choice,target,hz,desktop.size()==1&&choices.size()==1))throw new IOException(ENABLE);
+             }
+             if(result.changed){
+                 for(int attempt=0;attempt<24&&!result.valid();attempt++){
+@@ -190,6 +210,11 @@ final class DisplayTarget implements AutoCloseable {
+                     }
+                 }
+             }
++            if(!result.valid()&&result.attachedHere){
++                Output actual=result.activeTarget();
++                if(actual==null&&desktop.size()==1&&b.extendPair(choice))actual=result.activeTarget();
++                if(actual!=null)target.setBounds(actual.bounds);
++            }
+             if(!result.valid())throw new IOException(ENABLE);
+             b.mode(choice.name,CURRENT);
+             System.out.println("VDD mode "+target+" at "+b.dm.getInt(184)+" Hz");
+diff --git a/flowly-windows/tests/ServerCheck.java b/flowly-windows/tests/ServerCheck.java
+index 9634042..4234d30 100644
+--- a/flowly-windows/tests/ServerCheck.java
++++ b/flowly-windows/tests/ServerCheck.java
+@@ -34,8 +34,11 @@ public class ServerCheck {
+    if(!GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().getDefaultConfiguration().getBounds().intersects(panel.getBounds()))throw new AssertionError("Window stranded");
+    panel.dispose();
+   });
++  System.out.println("Primary-only confirmed, requesting automatic Extend");
+   try(DisplayTarget again=DisplayTarget.open(1600,1000)){
+    if(!again.valid())throw new AssertionError("Reconnect failed");
++   Thread.sleep(800);
++   if(GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length!=2||again.area.contains(0,0))throw new AssertionError("Windows did not extend");
+    System.out.println("Reconnect OK "+again.area);
+    var m=new com.sun.jna.Memory(220);m.clear();m.setShort(68,(short)220);m.setInt(72,0x20);
+    m.setInt(76,-again.area.width);m.setInt(80,0);
