@@ -1,0 +1,106 @@
+name: flowly Stable 2.14
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release214.yml']
+permissions:
+  contents: read
+jobs:
+  source:
+    if: github.repository == 'merwleem/flowly' && github.actor == 'merwleem'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      rev: ${{ steps.apply.outputs.rev }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: apply
+        run: |
+          if [ -f monitor.patch ]; then
+            echo '342357aeb1a4312e19bb905775b408a5b9786e616adf2b9810db157059867f03  monitor.patch' | sha256sum -c -
+            git apply --index --whitespace=nowarn monitor.patch
+            git rm monitor.patch flowly-2.14-stable.apk
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'flowly 2.14 · Отдельный Android Stable и проверка обновлений' -m 'Co-authored-by: Codex <codex@openai.com>'
+            git push origin HEAD:main
+          fi
+          echo "rev=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  mobile:
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 1167b36e63617cf739965a0d745408ec19d28e0e
+          persist-credentials: false
+      - name: Install Stable alongside Android 2.12 and verify update install
+        run: |
+          set -eu
+          echo 'ea0ed42d65d5a7f1c6283431adf682dfe90d1ca36e6d71138a4dff9301a465cf  flowly-2.14-stable.apk' | sha256sum -c -
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' > /tmp/sdk.log
+          echo no | avdmanager create avd --force -n flowtest -k 'system-images;android-35;google_apis;x86_64'
+          if [ -w /dev/kvm ]; then launch=(); else launch=(sudo -E -g kvm); fi
+          "${launch[@]}" "$ANDROID_HOME/emulator/emulator" -avd flowtest -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
+          curl -fsSL --retry 3 https://github.com/merwleem/flowly/releases/download/v2.12/flowly-2.12.apk -o old.apk
+          timeout 140 adb wait-for-device || { tail /tmp/emulator.log; exit 1; }
+          for n in {1..100}; do if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then break; fi; sleep 2; done
+          adb install old.apk
+          adb install flowly-2.14-stable.apk
+          adb shell am start -W -n ru.merwleem.flowly.stable/ru.merwleem.flowly.MainActivity
+          sleep 4
+          adb shell pm list packages | grep merwleem
+          adb shell pidof ru.merwleem.flowly.stable || { adb logcat -d -b crash; exit 1; }
+          adb install -r flowly-2.14-stable.apk
+          adb shell dumpsys package ru.merwleem.flowly.stable | grep versionName
+          adb emu kill
+  package:
+    needs: source
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.source.outputs.rev }}
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: signed
+          ref: 1167b36e63617cf739965a0d745408ec19d28e0e
+          persist-credentials: false
+      - run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"; export PATH="$JAVA_HOME/bin:$PATH"
+          mv signed/flowly-2.14-stable.apk .
+          echo 'ea0ed42d65d5a7f1c6283431adf682dfe90d1ca36e6d71138a4dff9301a465cf  flowly-2.14-stable.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs flowly-2.14-stable.apk | grep -F "$(cat flowly-android/android.sha256)"
+          javac -d /tmp/check flowly-{android,windows}/src/flowly/Release.java flowly-{android,windows}/tests/ReleaseCheck.java
+          java -cp /tmp/check ru.pereliv.flow.ReleaseCheck
+          java -cp /tmp/check ru.merwleem.flowly.ReleaseCheck
+          sudo apt-get -qq update
+          sudo apt-get install -y -qq nsis imagemagick gcc-mingw-w64-x86-64 mingw-w64-common
+          bash flowly-windows/build.sh
+          python3 tools/update-index.py flowly-2.14-stable.apk flowly-2.14-Windows-x64-Setup.exe
+          cat flowly-updates.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-files
+          path: |
+            flowly-2.14-Windows-x64-Setup.exe
+            flowly-2.14-stable.apk
+            flowly-updates.json
+  draft:
+    needs: [source,package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-files
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REV: ${{ needs.source.outputs.rev }}
+        run: |
+          gh release create v2.14 flowly-2.14-stable.apk flowly-2.14-Windows-x64-Setup.exe flowly-updates.json --repo merwleem/flowly --target "$REV" --draft --title 'flowly 2.14 · Обновления из приложения' --notes 'Android — установи flowly Stable рядом с 2.12. Останови ожидание подключений в старой версии и закрой её, чтобы освободить сетевые порты. Настройки и доверенные устройства в Stable свои. Для Windows запусти EXE. Следующие версии можно искать в настройках через «Проверить обновления». При первой установке обновления Android может попросить разрешение. Файл flowly-updates.json нужен приложению, скачивать вручную его не нужно.'
