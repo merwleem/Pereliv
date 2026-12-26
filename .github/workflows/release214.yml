@@ -1,43 +1,41 @@
 name: flowly Stable 2.14
 on:
   push:
-    branches: [main]
     paths: ['.github/workflows/release214.yml']
 permissions:
   contents: read
 jobs:
-  mobile:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
+  update:
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 1167b36e63617cf739965a0d745408ec19d28e0e
+          ref: v2.14
           persist-credentials: false
-      - name: Install Stable alongside Android 2.12 and verify update install
+      - name: Fetch and verify published installers through both update clients
+        shell: bash
         run: |
           set -eu
-          echo 'ea0ed42d65d5a7f1c6283431adf682dfe90d1ca36e6d71138a4dff9301a465cf  flowly-2.14-stable.apk' | sha256sum -c -
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" ANDROID_USER_HOME="$RUNNER_TEMP/android"
-          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
-          sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' > /tmp/sdk.log
-          echo no | avdmanager create avd --force -n flowtest -k 'system-images;android-35;google_apis;x86_64'
-          test -f "$ANDROID_AVD_HOME/flowtest.ini"
-          if [ -w /dev/kvm ]; then launch=(); else launch=(sudo -n runuser -u "$USER" -g kvm -- env HOME="$HOME" ANDROID_USER_HOME="$ANDROID_USER_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" ANDROID_HOME="$ANDROID_HOME" PATH="$PATH"); fi
-          "${launch[@]}" "$ANDROID_HOME/emulator/emulator" -avd flowtest -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
-          pid=$!
-          sleep 5
-          kill -0 "$pid" || { cat /tmp/emulator.log; exit 1; }
-          curl -fsSL --retry 3 https://github.com/merwleem/flowly/releases/download/v2.12/flowly-2.12.apk -o old.apk
-          timeout 140 adb wait-for-device || { tail /tmp/emulator.log; exit 1; }
-          for n in {1..100}; do if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then break; fi; sleep 2; done
-          adb install old.apk
-          adb install flowly-2.14-stable.apk
-          adb shell am start -W -n ru.merwleem.flowly.stable/ru.merwleem.flowly.MainActivity
-          sleep 4
-          adb shell pm list packages | grep merwleem
-          adb shell pidof ru.merwleem.flowly.stable || { adb logcat -d -b crash; exit 1; }
-          adb install -r flowly-2.14-stable.apk
-          adb shell dumpsys package ru.merwleem.flowly.stable | grep versionName
-          adb emu kill
+          for platform in windows android; do
+            if [ "$platform" = windows ]; then ns=ru.pereliv.flow; pc=true; else ns=ru.merwleem.flowly; pc=false; fi
+            sed 's/best=number("2.14")/best=number("2.13")/' flowly-$platform/src/flowly/Release.java >Release.java
+            cat > Test.java <<END
+          package $ns;
+          import java.io.*;
+          public class Test {
+            public static void main(String[] args)throws Exception{
+              Release release=Release.latest($pc);
+              if(release==null||!release.version.equals("2.14"))throw new AssertionError("Not found");
+              File f=new File(release.filename);release.download(f);
+              if(!release.verified(f))throw new AssertionError("Invalid file");
+              try(InputStream s=Release.get(Release.page+"/download/flowly-updates.json")){
+                Release backup=Release.parse(new String(s.readAllBytes(),"UTF-8"),$pc);
+                if(!release.digest.equals(backup.digest))throw new AssertionError("Wrong checksum");
+              }
+              System.out.println("Update verified "+release.filename+" "+f.length());
+            }
+          }
+          END
+            javac -d . Release.java Test.java
+            java -cp . "$ns.Test"
+          done
