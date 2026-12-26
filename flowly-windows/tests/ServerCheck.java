@@ -41,10 +41,14 @@ public class ServerCheck {
   Thread.sleep(1800);
   if(GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length!=1)throw new AssertionError("VDD still active on second disconnect");
   System.out.println("Window return and both disconnects verified");
+  if(ru.merwleem.flowly.TabletCheck.measured<55)throw new AssertionError("Low throughput");
  }
  public static void marker()throws Exception{
   if(f.display==null||!f.extended||!f.display.valid()||f.display.area.contains(0,0))throw new AssertionError("Not extended");
   System.out.println("Server selected "+f.display.area);
+  long start=System.nanoTime();
+  for(int i=0;i<30;i++)if(!f.display.canStream())throw new AssertionError();
+  System.out.println("Validation ms/frame "+(System.nanoTime()-start)/30e6);
   SwingUtilities.invokeAndWait(()->{
    for(GraphicsDevice d:GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()){
     var gc=d.getDefaultConfiguration();var b=gc.getBounds();if(b.x!=f.display.area.x||b.y!=f.display.area.y)continue;

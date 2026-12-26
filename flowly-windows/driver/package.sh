@@ -3,6 +3,11 @@
 set -euo pipefail
 mkdir -p win/{driver,dist/legal,generated}
 unzip -oq win/vdd.zip MttVDD.inf MttVDD.dll MttVDD.cat vdd_settings.xml -d win/driver
+# Add tablet-sized modes to the initial settings only. install.c preserves existing configs.
+sed -i '/<resolutions>/a\
+        <resolution><width>1280</width><height>720</height><refresh_rate>60</refresh_rate></resolution>\
+        <resolution><width>1280</width><height>800</height><refresh_rate>60</refresh_rate></resolution>\
+        <resolution><width>1600</width><height>1000</height><refresh_rate>60</refresh_rate></resolution>' win/driver/vdd_settings.xml
 cp flowly-windows/driver/{package.rc,elevation.manifest} win/driver/
 (cd win/driver && x86_64-w64-mingw32-windres package.rc -O coff -o payload.o)
 x86_64-w64-mingw32-gcc -std=gnu11 -O2 -s -municode -mwindows -static -o win/dist/flowly-display.exe \
