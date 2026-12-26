@@ -15,7 +15,7 @@ final class About {
         JDialog dialog=new JDialog(app,"О программе",true);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         JPanel box=App.card(App.surface);dialog.setContentPane(box);
-        App.add(box,App.label("flowly 2.14  ·  Windows x64",25,App.INK),0);
+        App.add(box,App.label("flowly 2.14.1  ·  Windows x64",25,App.INK),0);
         App.add(box,App.label("Разработчик — merwleem",15,App.FAINT),6);
         LinkedHashMap<String,String> pages=new LinkedHashMap<>();
         pages.put("Обзор и исходники","legal/components.txt");

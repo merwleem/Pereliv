@@ -11,7 +11,7 @@ public class ReleaseCheck {
         if(Release.parse(item("2.13","-stable.apk",false),false)!=null)throw new AssertionError();
         if(Release.parse(item("2.16","-unsigned.apk",false),false)!=null)throw new AssertionError();
         if(Release.parse(item("2.15",".apk",false),false)!=null)throw new AssertionError("Wrong Android package");
-        if(Release.parse(item("2.14","-stable.apk",false),false)!=null)throw new AssertionError("Same version");
+        if(Release.parse(item("2.14.1","-stable.apk",false),false)!=null)throw new AssertionError("Same version");
         System.out.println("Release selection OK");
     }
 }

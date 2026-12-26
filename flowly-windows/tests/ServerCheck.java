@@ -12,9 +12,33 @@ public class ServerCheck {
  }
  public static void main(String[] args){try{run();System.exit(0);}catch(Throwable e){e.printStackTrace();if(app!=null)System.err.println(app.status.getText());System.exit(1);}}
  static void run()throws Exception{
+  var api=com.sun.jna.Native.load("user32",DisplayTarget.Displays.class);
+  int single=api.SetDisplayConfig(0,null,0,null,0x80|0x1);
+  Thread.sleep(1800);
+  // Hyper-V may label the VDD as internal. Keep the actual VM desktop on.
+  var device=new com.sun.jna.Memory(840);
+  boolean virtualPrimary=false;
+  for(int i=0;;i++){
+   device.clear();device.setInt(0,840);
+   if(api.EnumDisplayDevicesW(null,i,device,0)==0)break;
+   if((device.getInt(324)&4)==0)continue;
+   System.out.println("Primary: "+device.getWideString(68));
+   var name=new com.sun.jna.WString(device.getWideString(4));
+   virtualPrimary=device.getWideString(328).toUpperCase().contains("MTTVDD")||device.getWideString(68).toLowerCase().contains("virtual display driver");
+   device.clear();device.setInt(0,840);
+   if(api.EnumDisplayDevicesW(name,0,device,0)!=0)virtualPrimary|=device.getWideString(328).contains("MTT1337");
+  }
+  if(virtualPrimary){
+   System.out.println("Hyper-V is the external target, selecting it alone");
+   single=api.SetDisplayConfig(0,null,0,null,0x80|0x8);
+   Thread.sleep(2000);
+  }
+  if(single!=0)throw new AssertionError("Cannot select single display");
+  System.out.println("PC screen only rc="+single+" VDD="+DisplayTarget.list());
+  if(GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length!=1)throw new AssertionError("Not primary only");
   InetAddress local=Net.adapters().stream().map(InterfaceAddress::getAddress).findFirst().orElseThrow();
   SwingUtilities.invokeAndWait(()->{
-   App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",false);App.pref.put("bunnyTour","2.14");App.pref.putBoolean("near",false);
+   App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",true);App.pref.put("vddOutput","obsolete-device");App.pref.put("bunnyTour","2.14.1");App.pref.putBoolean("near",false);
    App.appearance();app=new App();app.audio.setSelected(false);
    f=new Flow(app,true,false,null,"","",null,null,null);app.begin(f);
    new javax.swing.Timer(160,e->{

@@ -60,6 +60,7 @@ final class Artwork extends JPanel {
         return .988f+.012f*ease((x-.84f)/.16f);
     }
     static void device(Graphics2D g,int side,int from,int to,double u,double t){
+        double lift=from==to?0:Math.pow(Math.sin(Math.PI*Math.min(1,Math.max(0,u))),2);
         double v=morph(u),phone=(from==0?1-v:0)+(to==0?v:0);
         double pc=(from==2?1-v:0)+(to==2?v:0);
         double stand=ease((pc-.21)/.79),foot=ease((pc-.55)/.45);
@@ -67,6 +68,9 @@ final class Artwork extends JPanel {
         double w=119-57*phone+13*pc,h=89+30*phone-12*pc;
         Graphics2D a=(Graphics2D)g.create();
         a.translate(side==0?-68:68,(side==0?-4:4)*Math.sin(t)+4-11*pc-(from==to?0:4*(morph(u)-ease(u))));
+        a.translate(0,-8*lift);
+        a.scale(1-.034*lift,1+.034*lift);
+        a.rotate(Math.toRadians((side==0?-5:5)*lift));
         a.rotate(Math.toRadians((side==0?-1:1)*(6+5*phone-4*pc+Math.cos(t)*2)));
         if(stand>0){
             rect(a,plum(),-8,h/2,16,21*stand,3);
@@ -85,6 +89,8 @@ final class Artwork extends JPanel {
         bloom(g,mix(SOFT,PURPLE,17),0,0,76,10,t*2);
         for(int i=0;i<2;i++){
             Graphics2D a=(Graphics2D)g.create();a.translate(i==0?-99:99,10+(i==0?wave:-wave)*4);
+            double beat=Math.pow(Math.cos(3*t),8);
+            a.translate(0,-5*beat);a.scale(1+.045*beat,1-.045*beat);
             a.rotate(i==0?-.12:.12);rect(a,plum(),-41,-29,35,23,9);rect(a,plum(),-41,-21,82,54,10);
             rect(a,i==0?mix(PURPLE,Color.WHITE,40):mix(bunnySpark,Color.WHITE,52),-42,-13,84,47,11);
             if(i==1){a.setColor(plum());a.setStroke(new BasicStroke(3,1,1));a.drawPolyline(new int[]{-9,-2,11},new int[]{9,16,3},3);}
@@ -92,7 +98,7 @@ final class Artwork extends JPanel {
         }
         for(int i=0;i<3;i++){
             double u=(t/Math.PI+i/3.)%1,k=Math.sin(u*Math.PI);if(k<.01)continue;
-            Graphics2D a=(Graphics2D)g.create();a.translate(177*u-88.5,6-41*k);a.scale(k,k);a.rotate(.56*u-.28);
+            Graphics2D a=(Graphics2D)g.create();a.translate(177*u-88.5,6-48*k);a.scale(k,k);a.rotate(.9*u-.45+.14*Math.sin(2*Math.PI*u));
             rect(a,mix(i==1?bunnySpark:PURPLE,Color.WHITE,i==0?82:55),-14,-18,28,36,5);
             a.setColor(plum());a.setStroke(new BasicStroke(2,1,1));a.drawLine(-8,-5,8,-5);a.drawLine(-8,2,4,2);a.dispose();
         }
@@ -107,12 +113,19 @@ final class Artwork extends JPanel {
         double scale=Math.min(getWidth()/326.,getHeight()/188.),dy=Math.sin(t)*4,drift=Math.cos(t);
         g.translate(getWidth()*.5,getHeight()*.50);g.scale(scale,scale);
         if(files){transfer(g,t);g.dispose();return;}
-        bloom(g,mix(SOFT,PURPLE,26),0,0,81,10,t*2);
+        for(int i=0;i<3;i++){
+            double phase=(t/Math.PI+i/3.)%1;
+            double r=22+phase*66;
+            g.setStroke(new BasicStroke((float)(3-2*phase)));
+            g.setColor(mix(SOFT,PURPLE,(int)(32*Math.sin(Math.PI*phase))));
+            g.draw(new Ellipse2D.Double(-r*1.65,-r,3.3*r,2*r));
+        }
+        bloom(g,mix(SOFT,PURPLE,26),0,0,77+4*Math.sin(t*2),10,t*2);
         double cycle=animate?(System.nanoTime()-start)/3.2e9:0;
         int n=(int)cycle;
-        double u=(cycle-n-.64)/.36;
+        double u=(cycle-n-.55)/.45;
         int[] from=pairs[(phase+n)%6],to=pairs[(phase+n+1)%6];
-        for(int i=1;i>=0;i--)device(g,i,from[i],to[i],u,t);
+        for(int i=1;i>=0;i--)device(g,i,from[i],to[i],(u-.12*i)/.88,t);
         for(int i=0;i<5;i++){
             double progress=(t/Math.PI+i*.2)%1,r=3*Math.sin(progress*Math.PI);
             g.setColor(Color.WHITE);g.fill(new Ellipse2D.Double(-61+145*progress-r,10-22*Math.sin(progress*Math.PI)-r,r*2,r*2));

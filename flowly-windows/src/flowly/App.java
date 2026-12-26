@@ -82,7 +82,7 @@ public final class App extends JFrame {
         int direction;
         double p=1;
         final Pulse timer=new Pulse(()->{
-            p=Math.min(1,(System.nanoTime()-start)/255000000.);
+            p=Math.min(1,(System.nanoTime()-start)/360000000.);
             repaint();return p<1;
         });
         MotionPane(){super(new BorderLayout());}
@@ -130,7 +130,10 @@ public final class App extends JFrame {
         private void paintPage(Graphics graphics){
             if(p>=1){super.paintChildren(graphics);return;}
             Graphics2D g=(Graphics2D)graphics.create();double k=Math.pow(1-p,3);
-            g.translate(direction*22*k,6*k);g.setComposite(AlphaComposite.SrcOver.derive((float)(1-.62*k)));
+            double spring=Math.exp(-5*p)*Math.cos(8*p)*(1-p);
+            double scale=1-.032*spring;
+            g.translate(direction*36*spring+getWidth()*(1-scale)/2,10*spring+getHeight()*(1-scale)/2);
+            g.scale(scale,scale);g.setComposite(AlphaComposite.SrcOver.derive((float)(1-.62*k)));
             super.paintChildren(g);g.dispose();
         }
     }
@@ -574,7 +577,7 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.14",20,INK),17);
+        add(b,label("Обновления · 2.14.1",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
         add(b,label("О программе",20,INK),18);

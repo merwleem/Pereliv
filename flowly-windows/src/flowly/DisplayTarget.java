@@ -19,6 +19,9 @@ final class DisplayTarget implements AutoCloseable {
         int EnumDisplaySettingsW(WString name,int mode,Pointer settings);
         int ChangeDisplaySettingsExW(WString name,Pointer settings,Pointer hwnd,int flags,Pointer param);
         Pointer SetThreadDpiAwarenessContext(Pointer context);
+        int GetDisplayConfigBufferSizes(int flags,Pointer paths,Pointer modes);
+        int QueryDisplayConfig(int flags,Pointer paths,Pointer pathData,Pointer modes,Pointer modeData,Pointer topology);
+        int DisplayConfigGetDeviceInfo(Pointer request);
         int SetDisplayConfig(int paths,Pointer pathArray,int modes,Pointer modeArray,int flags);
         int SetPhysicalCursorPos(int x,int y);
     }
@@ -27,7 +30,7 @@ final class DisplayTarget implements AutoCloseable {
     private static final int POSITION=0x20,WIDTH=0x80000,HEIGHT=0x100000,UPDATE_REGISTRY=1;
     private static final int CURRENT=-1,REGISTRY=-2;
     private static final String SETUP="В настройках flowly откройте «Второй монитор» и установите Virtual Display Driver.";
-    private static final String ENABLE="В параметрах дисплея Windows выберите «Расширить» для одного виртуального экрана.";
+    private static final String ENABLE="Windows не удалось включить второй экран. Проверьте драйвер виртуального дисплея.";
     // Offsets are for the Unicode DISPLAY_DEVICEW and DEVMODEW structures on Windows.
     private static final class Buffers {
         final Memory dd=new Memory(840),dm=new Memory(220);
@@ -49,18 +52,88 @@ final class DisplayTarget implements AutoCloseable {
             dm.setInt(76,r.x);dm.setInt(80,r.y);dm.setInt(172,r.width);dm.setInt(176,r.height);
             return win.ChangeDisplaySettingsExW(name,dm,null,UPDATE_REGISTRY,null)==0;
         }
-        boolean extendPair(Output out){
-            if(output(2)!=null||!out.matches(output(out.index)))return false;
-            Output primary=output(1-out.index);
-            if(primary==null||!primary.attached||primary.bounds==null||!primary.bounds.contains(0,0))return false;
+        // Win+P /internal can hide the entire VDD source from EnumDisplayDevices.
+        // Inspect available targets before asking Windows to rebuild its GDI sources.
+        boolean hiddenPair(){
+            try(Memory np=new Memory(4);Memory nm=new Memory(4);Memory info=new Memory(420)){
+                if(win.GetDisplayConfigBufferSizes(1,np,nm)!=0)return false;
+                int n=np.getInt(0),m=nm.getInt(0);
+                if(n<1||n>65536||m<1||m>65536)return false;
+                try(Memory paths=new Memory(72L*n);Memory modes=new Memory(64L*m)){
+                    if(win.QueryDisplayConfig(1,np,paths,nm,modes,null)!=0)return false;
+                    var targets=new java.util.LinkedHashMap<String,Long>();
+                    var active=new java.util.HashSet<String>();
+                    for(int i=0;i<np.getInt(0);i++){
+                        long off=72L*i;
+                        boolean on=(paths.getInt(off+68)&1)!=0;
+                        if(!on&&paths.getInt(off+60)==0)continue;
+                        String key=paths.getLong(off+20)+":"+paths.getInt(off+28);
+                        targets.put(key,off+20);
+                        if(on)active.add(key);
+                    }
+                    System.out.println("DisplayConfig connected="+targets.size()+" active="+active.size());
+                    if(targets.size()!=2||active.size()!=1)return false;
+                    for(var entry:targets.entrySet()){
+                        if(active.contains(entry.getKey()))continue;
+                        info.clear();info.setInt(0,2);info.setInt(4,420);
+                        info.write(8,paths.getByteArray(entry.getValue(),12),0,12);
+                        if(win.DisplayConfigGetDeviceInfo(info)!=0)return false;
+                        String path=info.getWideString(164).toUpperCase(Locale.ROOT);
+                        String label=info.getWideString(36).toUpperCase(Locale.ROOT);
+                        System.out.println("Inactive target: "+label+" product="+Integer.toHexString(info.getShort(30)&65535));
+                        return path.contains("#MTT1337#")||label.equals("VDD BY MTT")||label.equals("MTT VIRTUAL DISPLAY");
+                    }
+                }
+            }
+            return false;
+        }
+        boolean wakeHidden(){
+            if(!hiddenPair())return false;
             int rc=win.SetDisplayConfig(0,null,0,null,0x80|0x4);
-            System.out.println("Request Windows Extend topology: "+rc);
+            System.out.println("Hidden VDD Windows Extend rc="+rc);
             if(rc!=0)return false;
             for(int i=0;i<30;i++){
-                Output current=output(out.index);
-                if(out.matches(current)&&current.attached&&current.bounds!=null&&!current.bounds.isEmpty()&&
-                        !current.bounds.intersects(primary.bounds))return true;
                 try{Thread.sleep(100);}catch(InterruptedException ex){Thread.currentThread().interrupt();break;}
+                if(!list().isEmpty())break;
+            }
+            return true;
+        }
+        // A GPU can expose unused sources. Count monitors, not adapter slots.
+        boolean simplePair(Output out){
+            boolean primary=false, virtual=false;
+            for(int i=0;;i++){
+                Output o=output(i);
+                if(o==null)break;
+                if(out.matches(o)){virtual=true;continue;}
+                if(o.attached){
+                    if(primary||o.bounds==null||!o.bounds.contains(0,0)||device(o.name,1))return false;
+                    primary=true;
+                }else if(o.eligible||device(o.name,0))return false;
+            }
+            return primary&&virtual;
+        }
+        Output find(Output out){
+            for(int i=0;;i++){
+                Output o=output(i);
+                if(o==null||out.matches(o))return o;
+            }
+        }
+        boolean extendPair(Output out){
+            if(!simplePair(out))return false;
+            // Apply the Windows Extend topology silently, without opening Win+P.
+            for(int attempt=0;attempt<2;attempt++){
+                if(attempt>0&&!simplePair(out))return false;
+                int rc=win.SetDisplayConfig(0,null,0,null,0x80|0x4);
+                System.out.println("Request Windows Extend topology: "+rc);
+                Rectangle last=null;
+                for(int i=0;i<(rc==0?24:4);i++){
+                    try{Thread.sleep(100);}catch(InterruptedException ex){Thread.currentThread().interrupt();return false;}
+                    Output o=find(out);
+                    if(o!=null&&o.attached&&o.bounds!=null&&!o.bounds.isEmpty()&&!o.bounds.contains(0,0)){
+                        if(o.bounds.equals(last))return true;
+                        last=o.bounds;
+                    }else last=null;
+                }
             }
             return false;
         }
@@ -68,7 +141,7 @@ final class DisplayTarget implements AutoCloseable {
             // Prefer the Windows equivalent of Win+P > Extend. On multi-monitor
             // setups leave the other outputs alone and enable only this VDD.
             if(onlyPair&&extendPair(out)){
-                Output active=output(out.index);
+                Output active=find(out);
                 if(!out.matches(active)||!active.attached||active.bounds==null)return false;
                 if(!configure(out.name,target,hz))target.setBounds(active.bounds);
                 return true;
@@ -116,7 +189,7 @@ final class DisplayTarget implements AutoCloseable {
     private static final ThreadLocal<Buffers> buffers=ThreadLocal.withInitial(Buffers::new);
     private static DisplayTarget current;
     final Rectangle area;
-    private final Output output;
+    private volatile Output output;
     private final boolean attachedHere;
     private volatile boolean closed;
     private final Thread shutdown=new Thread(this::close,"flowly-screen-cleanup");
@@ -136,6 +209,21 @@ final class DisplayTarget implements AutoCloseable {
     WString name(){return output.name;}
     static synchronized DisplayTarget open(int width,int height)throws IOException {
         if(current!=null)throw new IOException("Предыдущий сеанс ещё завершается. Повторите подключение.");
+        boolean woke=list().isEmpty()&&buffers.get().wakeHidden();
+        IOException failure=null;
+        for(int attempt=0;attempt<3;attempt++){
+            if(attempt>0){
+                try{Thread.sleep(350L*attempt);}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException(e);}
+            }
+            try{return connect(width,height,woke);}catch(IOException e){
+                if(!ENABLE.equals(e.getMessage())&&!SETUP.equals(e.getMessage()))throw e;
+                failure=e;
+            }
+        }
+        throw failure;
+    }
+    private static DisplayTarget connect(int width,int height,boolean woke)throws IOException {
+        if(current!=null)throw new IOException("Предыдущий сеанс ещё завершается. Повторите подключение.");
         Buffers b=buffers.get();
         ArrayList<Output> choices=new ArrayList<>();
         ArrayList<Rectangle> desktop=new ArrayList<>();
@@ -151,7 +239,7 @@ final class DisplayTarget implements AutoCloseable {
         }
         if(choices.isEmpty())throw new IOException(SETUP);
         String selected=App.pref.get("vddOutput","");
-        if(!selected.isEmpty())choices.removeIf(o->!o.name.toString().equals(selected));
+        if(!selected.isEmpty()&&choices.size()>1)choices.removeIf(o->!o.name.toString().equals(selected));
         else if(choices.size()>1)choices.removeIf(o->!o.attached);
         if(choices.size()!=1)throw new IOException("Выберите виртуальный экран в менеджере мониторов flowly.");
         if(edge==null||choices.size()!=1)throw new IOException(ENABLE);
@@ -187,7 +275,7 @@ final class DisplayTarget implements AutoCloseable {
         }
         for(Rectangle r:desktop)if(r!=choice.bounds&&r.intersects(target))throw new IOException(ENABLE);
         DisplayTarget result=new DisplayTarget(choice,target,!choice.attached);
-        Runtime.getRuntime().addShutdownHook(result.shutdown);
+        result.woken=woke;Runtime.getRuntime().addShutdownHook(result.shutdown);
         current=result;
         boolean ready=false;
         try{
@@ -215,14 +303,18 @@ final class DisplayTarget implements AutoCloseable {
                 if(actual==null&&desktop.size()==1&&b.extendPair(choice))actual=result.activeTarget();
                 if(actual!=null)target.setBounds(actual.bounds);
             }
-            if(!result.valid())throw new IOException(ENABLE);
+            // Do not start capturing until the same independent desktop survives mode settlement.
+            for(int i=0;i<3;i++){
+                if(!result.valid()||result.activeTarget()==null)throw new IOException(ENABLE);
+                if(i<2)try{Thread.sleep(100);}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException(e);}
+            }
             b.mode(choice.name,CURRENT);
             System.out.println("VDD mode "+target+" at "+b.dm.getInt(184)+" Hz");
             result.started=true;ready=true;
             return result;
         }finally{if(!ready)result.close();}
     }
-    private boolean changed,started;
+    private boolean changed,started,woken;
     private final boolean disconnect=App.pref.getBoolean("detachVdd",true);
     // Index, position and resolution can change while a session is open.
     // Re-identify only the exact adapter and never touch a primary or cloned output.
@@ -285,7 +377,12 @@ final class DisplayTarget implements AutoCloseable {
     }
     boolean valid(){
         if(closed)return false;
-        Output now=buffers.get().output(output.index);
+        Buffers b=buffers.get();
+        Output now=b.output(output.index);
+        if(!started&&!output.matches(now)){
+            now=b.find(output);
+            if(now!=null)output=now;
+        }
         return output.matches(now)&&now.attached&&area.equals(now.bounds);
     }
     // Avoid re-enumerating all child monitors on every packet. Still validate
@@ -306,7 +403,7 @@ final class DisplayTarget implements AutoCloseable {
             if(closed)return;
             try{
                 // Only detach our verified, non-primary VDD. Never disable a physical adapter.
-                if((!started&&changed)||(started&&(disconnect||attachedHere)))detach();
+                if(woken||(!started&&changed)||(started&&(disconnect||attachedHere)))detach();
             }finally{
                 closed=true;
                 if(current==this)current=null;
