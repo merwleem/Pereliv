@@ -155,9 +155,12 @@ final class Media {
         try{
             boolean single=GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length==1;
             if(!f.compatibility&&!f.extended&&single&&App.pref.getBoolean("dxgi",true)){
-                try{capturePipe(true,sw,sh);}catch(IOException e){if(shown||f.closed)throw e;}
+                try{capturePipe(true,false,sw,sh);}catch(IOException e){if(shown||f.closed)throw e;}
             }
-            if(!shown&&!f.closed&&!f.compatibility)capturePipe(false,sw,sh);
+            if(f.extended&&f.display!=null&&!f.closed&&!f.compatibility){
+                try{capturePipe(false,true,sw,sh);}catch(IOException e){if(shown||f.closed)throw e;}
+            }
+            if(!shown&&!f.closed&&!f.compatibility)capturePipe(false,false,sw,sh);
         }catch(IOException ex){if(!f.adaptive||f.closed)throw ex;}
         if(f.adaptive&&!f.closed){
             f.compatibility=true;
@@ -189,12 +192,31 @@ final class Media {
             }
         }
     }
-    void capturePipe(boolean gpu,int sw,int sh)throws Exception{
+    // A device-specific DC scales before readback. The encoder's input pipe
+    // provides backpressure, so a slow machine cannot build up a frame queue.
+    void feedDisplay(Process p,Rectangle area){
+        try(DesktopFrames grab=new DesktopFrames(f.display,area.width,area.height,width,height);
+            OutputStream sink=p.getOutputStream()){
+            long step=1000000000L/target,deadline=System.nanoTime();
+            while(!f.closed&&!f.compatibility&&p.isAlive()){
+                if(f.paused){Thread.sleep(50);deadline=System.nanoTime();continue;}
+                sink.write(grab.raw(area));
+                sink.flush();
+                deadline+=step;
+                long left=deadline-System.nanoTime();
+                if(left>0)java.util.concurrent.locks.LockSupport.parkNanos(left);
+                else if(left < -step)deadline=System.nanoTime();
+            }
+        }catch(Exception|LinkageError failed){p.destroyForcibly();}
+    }
+    void capturePipe(boolean gpu,boolean raw,int sw,int sh)throws Exception{
         dxgi=gpu;
         Rectangle area=f.display==null?new Rectangle(0,0,sw,sh):f.display.area;
         String scale=(width==sw&&height==sh?"":"scale="+width+":"+height+":flags=fast_bilinear,")+"format=yuv420p";
         ArrayList<String> cmd=new ArrayList<>();
-        if(gpu)Collections.addAll(cmd,"-filter_complex_threads","2","-filter_complex",
+        if(raw)Collections.addAll(cmd,"-filter_threads","2","-f","rawvideo","-pixel_format","bgra","-video_size",width+"x"+height,
+            "-framerate",""+target,"-i","pipe:0","-vf","format=yuv420p");
+        else if(gpu)Collections.addAll(cmd,"-filter_complex_threads","2","-filter_complex",
             "ddagrab=output_idx=0:framerate="+target+":draw_mouse=1,hwdownload,format=bgra,"+scale);
         else Collections.addAll(cmd,"-filter_threads","2","-thread_queue_size","2","-probesize","32","-analyzeduration","0","-f","gdigrab","-framerate",""+target,"-draw_mouse","1",
             "-offset_x",Integer.toString(area.x),"-offset_y",Integer.toString(area.y),"-video_size",sw+"x"+sh,"-i","desktop","-vf",scale);
@@ -204,6 +226,7 @@ final class Media {
             "-flush_packets","1","-f","h264","pipe:1");
         Process p=run(cmd.toArray(String[]::new));
         if(f.compatibility){p.destroyForcibly();return;}
+        if(raw)work(()->feedDisplay(p,area));
         if(gpu)work(()->{
             try{Thread.sleep(4000);}catch(InterruptedException ignored){}
             if(!shown&&f.process==p)p.destroyForcibly();

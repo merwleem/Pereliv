@@ -47,6 +47,25 @@ final class DesktopFrames implements AutoCloseable {
             g.SetStretchBltMode(buffer,3);ok=true;
         }finally{if(!ok)close();}
     }
+    interface Cursor extends StdCallLibrary {
+        int GetCursorInfo(Pointer info);
+        int DrawIconEx(Pointer dc,int x,int y,Pointer icon,int w,int h,int step,Pointer brush,int flags);
+    }
+    private static final Cursor cursor=Native.load("user32",Cursor.class);
+    private final Memory ci=new Memory(24);
+    private byte[] pixels;
+    byte[] raw(java.awt.Rectangle area)throws IOException{
+        if(pixels==null)pixels=new byte[w*h*4];
+        if(g.StretchBlt(buffer,0,0,w,h,source,0,0,sw,sh,0x00CC0020)==0)throw new IOException("StretchBlt");
+        ci.setInt(0,24);
+        if(cursor.GetCursorInfo(ci)!=0&&ci.getInt(4)==1){
+            int x=ci.getInt(16),y=ci.getInt(20);
+            if(area.contains(x,y))cursor.DrawIconEx(buffer,(x-area.x)*w/sw,(y-area.y)*h/sh,ci.getPointer(8),0,0,0,null,3);
+        }
+        g.GdiFlush();
+        bits.read(0,pixels,0,pixels.length);
+        return pixels;
+    }
     byte[] next()throws IOException{
         if(g.StretchBlt(buffer,0,0,w,h,source,0,0,sw,sh,0x40CC0020)==0&&
            g.StretchBlt(buffer,0,0,w,h,source,0,0,sw,sh,0x00CC0020)==0)throw new IOException("StretchBlt");
@@ -59,6 +78,7 @@ final class DesktopFrames implements AutoCloseable {
         return data.toByteArray();
     }
     public void close(){
+        ci.close();
         if(previous!=null)g.SelectObject(buffer,previous);
         if(dib!=null)g.DeleteObject(dib);
         if(buffer!=null)g.DeleteDC(buffer);

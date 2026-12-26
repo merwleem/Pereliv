@@ -18,6 +18,7 @@ final class DisplayTarget implements AutoCloseable {
         int EnumDisplayDevicesW(WString adapter,int index,Pointer device,int flags);
         int EnumDisplaySettingsW(WString name,int mode,Pointer settings);
         int ChangeDisplaySettingsExW(WString name,Pointer settings,Pointer hwnd,int flags,Pointer param);
+        int SetDisplayConfig(int paths,Pointer pathArray,int modes,Pointer modeArray,int flags);
         int SetPhysicalCursorPos(int x,int y);
     }
     private static final Displays win=Native.load("user32",Displays.class);
@@ -46,6 +47,26 @@ final class DisplayTarget implements AutoCloseable {
             if(hz>0)dm.setInt(184,hz);
             dm.setInt(76,r.x);dm.setInt(80,r.y);dm.setInt(172,r.width);dm.setInt(176,r.height);
             return win.ChangeDisplaySettingsExW(name,dm,null,UPDATE_REGISTRY,null)==0;
+        }
+        boolean attach(Output out,Rectangle target,int hz,boolean onlyPair){
+            for(int i=0;i<512;i++){
+                Rectangle r=mode(out.name,i);if(r==null)break;
+                if(r.width!=target.width||r.height!=target.height||dm.getInt(168)!=32||
+                        (hz>0&&dm.getInt(184)!=hz))continue;
+                dm.setInt(72,POSITION|WIDTH|HEIGHT|0x400000|0x40000);
+                dm.setInt(76,target.x);dm.setInt(80,target.y);
+                if(win.ChangeDisplaySettingsExW(out.name,dm,null,UPDATE_REGISTRY,null)==0)return true;
+                break;
+            }
+            if(configure(out.name,target,hz)||configure(out.name,target))return true;
+            // Windows can reject legacy mode changes on a disconnected indirect display.
+            // Only request system-wide Extend for one primary and one known VDD.
+            if(!onlyPair||output(2)!=null||!out.matches(output(out.index)))return false;
+            if(win.SetDisplayConfig(0,null,0,null,0x80|0x4)!=0)return false;
+            Output active=output(out.index);
+            if(!out.matches(active)||!active.attached||active.bounds==null)return false;
+            if(!active.bounds.equals(target)&&!configure(out.name,target,hz))target.setBounds(active.bounds);
+            return true;
         }
         boolean virtual(){
             String id=dd.getWideString(328).toUpperCase(Locale.ROOT);
@@ -157,7 +178,7 @@ final class DisplayTarget implements AutoCloseable {
             }
             if(result.attachedHere){
                 Output before=b.output(choice.index);
-                if(!choice.matches(before)||before.attached||!(b.configure(choice.name,target,hz)||b.configure(choice.name,target)))throw new IOException(ENABLE);
+                if(!choice.matches(before)||before.attached||!b.attach(choice,target,hz,desktop.size()==1&&choices.size()==1))throw new IOException(ENABLE);
                 result.changed=true;
             }
             if(result.changed){
