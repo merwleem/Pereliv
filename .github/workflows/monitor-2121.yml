@@ -18,7 +18,7 @@ jobs:
       - id: apply
         run: |
           if [ -f monitor.patch ]; then
-            echo 'c97bb7101cabbdebae891d952e9bc7683f3ca43ee36f6b49890934a88306b326  monitor.patch' | sha256sum -c -
+            echo '8564467ede65a7ce5947dd08da03e873b5ae852601f30c1be203405ea04560ae  monitor.patch' | sha256sum -c -
             git apply --index --whitespace=nowarn monitor.patch
             git rm monitor.patch
             git config user.name 'github-actions[bot]'
