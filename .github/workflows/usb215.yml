@@ -1,0 +1,151 @@
+name: flowly 2.15 USB
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/usb215.yml']
+permissions:
+  contents: read
+jobs:
+  source:
+    if: github.repository == 'merwleem/flowly' && github.actor == 'merwleem'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      rev: ${{ steps.apply.outputs.rev }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: apply
+        run: |
+          if [ -f flowly215.patch ]; then
+            echo '4844dfae32d24a16664dbc14de021cab521332ccf502954f33ce9e416e9b6e39  flowly215.patch' | sha256sum -c -
+            git apply --index --whitespace=nowarn flowly215.patch
+            git rm flowly215.patch
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Добавить USB через ADB, выбор режима и формата экрана в flowly 2.15' -m 'Co-authored-by: Codex <codex@openai.com>'
+            git push origin HEAD:main
+          fi
+          echo "rev=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  package:
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.source.outputs.rev }}
+          persist-credentials: false
+      - run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"; export PATH="$JAVA_HOME/bin:$PATH"
+          sudo apt-get -qq update
+          sudo apt-get install -y -qq nsis imagemagick gcc-mingw-w64-x86-64 mingw-w64-common
+          bash flowly-windows/build.sh
+          javac -encoding UTF-8 -cp 'win/dist/*' -d win/dist flowly-windows/tests/{ServerCheck,TabletCheck,AdbCheck,ReleaseCheck}.java flowly-android/src/flowly/{Link,Touch,UsbPort,ScreenFit,Release,Near}.java flowly-android/tests/{FormatCheck,ReleaseCheck}.java
+          java -cp 'win/dist:win/dist/*' ru.merwleem.flowly.FormatCheck
+          java -cp 'win/dist:win/dist/*' ru.merwleem.flowly.ReleaseCheck
+          java -cp 'win/dist:win/dist/*' ru.pereliv.flow.ReleaseCheck
+          sha256sum flowly-2.15-Windows-x64-Setup.exe
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-setup
+          path: flowly-2.15-Windows-x64-Setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: monitor-runtime
+          path: win/dist
+          retention-days: 1
+          compression-level: 1
+  vdd:
+    runs-on: windows-2025
+    needs: package
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: monitor-runtime
+      - name: Test FPS, aspect ratio, detach and reconnect
+        run: |
+          $cat = '.\legal\MttVDD.cat'
+          if ((Get-FileHash $cat).Hash -ne 'ee3501e3120210e16cf198b57cac55b23f4ad41a58f597199d99c47d6a5f5ac8') { throw 'Wrong VDD catalog' }
+          $sig = Get-AuthenticodeSignature $cat
+          if ($sig.Status -ne 'Valid') { throw $sig.StatusMessage }
+          $cert = $sig.SignerCertificate
+          if ($cert.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256) -ne '69DFD3E1CBD49F039463EDFE4C0D876C1DC7FDCD3AEF08700A41355DC6C15FDB') { throw 'Wrong publisher' }
+          $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher','LocalMachine')
+          $store.Open('ReadWrite')
+          $exists = $store.Certificates.Contains($cert)
+          try {
+            if (!$exists) { $store.Add($cert) }
+            $p = Start-Process -FilePath '.\flowly-display.exe' -PassThru
+            if (!$p.WaitForExit(85000)) { throw 'VDD install timeout' }
+            Write-Host "VDD installer exit $($p.ExitCode)"
+          } finally {
+            if (!$exists) { $store.Remove($cert) }
+            $store.Close()
+            if (!$exists -and (Test-Path "Cert:\LocalMachine\TrustedPublisher\$($cert.Thumbprint)")) { throw 'Publisher cleanup failed' }
+            Write-Host 'Publisher list restored'
+          }
+          Start-Sleep 8
+          Get-PnpDevice -Class Display | Format-Table Status,FriendlyName,Problem
+          & .\runtime\bin\java.exe '-Dfile.encoding=UTF-8' -cp '.;*' '-Djava.net.preferIPv4Stack=true' -ea ru.pereliv.flow.ServerCheck
+          exit $LASTEXITCODE
+  android:
+    needs: [source, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.source.outputs.rev }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: monitor-runtime
+          path: win/dist
+      - name: Download signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset=$(gh api repos/merwleem/flowly/releases --jq '.[]|select(.draft and .tag_name=="v2.15")|.assets[]|select(.name=="flowly-2.15-stable.apk")|.id')
+          [[ "$asset" =~ ^[0-9]+$ ]]
+          gh api -H 'Accept: application/octet-stream' "repos/merwleem/flowly/releases/assets/$asset" > flowly-2.15-stable.apk
+          echo '6d875beed15c414a295b17469182c6204d6f27716bf436bab26297d75b862c86  flowly-2.15-stable.apk' | sha256sum -c -
+          command -v setfacl || sudo apt-get -y install acl
+          sudo setfacl -m u:$USER:rw /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -g flowly-2.15-stable.apk
+            adb shell wm size 1920x1200
+            adb shell wm density 180
+            LOCALAPPDATA=/tmp JAVA_HOME=$JAVA_HOME_21_X64 PATH=$JAVA_HOME_21_X64/bin:$PATH python3 flowly-android/tests/usb.py
+  publish:
+    needs: [source, vdd, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.source.outputs.rev }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-setup
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REV: ${{ needs.source.outputs.rev }}
+        run: |
+          id=$(gh api repos/merwleem/flowly/releases --jq '.[] | select(.draft and .tag_name=="v2.15") | .id')
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh release download v2.15 -p '*.apk'
+          echo '6d875beed15c414a295b17469182c6204d6f27716bf436bab26297d75b862c86  flowly-2.15-stable.apk' | sha256sum -c -
+          python3 tools/update-index.py flowly-2.15-stable.apk flowly-2.15-Windows-x64-Setup.exe
+          gh release upload v2.15 flowly-2.15-Windows-x64-Setup.exe flowly-updates.json --clobber
+          gh api -X PATCH "repos/merwleem/flowly/releases/$id" -f target_commitish="$REV" -F draft=false -f make_latest=true --jq .html_url
