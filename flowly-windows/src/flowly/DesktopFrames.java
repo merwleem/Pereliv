@@ -52,6 +52,7 @@ final class DesktopFrames implements AutoCloseable {
         }finally{if(!ok)close();}
     }
     interface Cursor extends StdCallLibrary {
+        Pointer LoadCursorW(Pointer module,Pointer name);
         int GetCursorInfo(Pointer info);
         int GetIconInfo(Pointer icon,Pointer info);
         int DrawIconEx(Pointer dc,int x,int y,Pointer icon,int w,int h,int step,Pointer brush,int flags);
@@ -64,8 +65,13 @@ final class DesktopFrames implements AutoCloseable {
     private int hotX,hotY,iconW,iconH;
     private boolean systemCursor(int x,int y){
         ci.setInt(0,24);
-        if(cursor.GetCursorInfo(ci)==0||(ci.getInt(4)&1)==0)return false;
-        Pointer icon=ci.getPointer(8);
+        Pointer icon=cursor.GetCursorInfo(ci)==0?null:ci.getPointer(8);
+        if(icon!=null&&drawCursor(icon,x,y))return true;
+        // A touch or headless session may suppress the live cursor. IDC_ARROW
+        // is the normal pointer from the current user's Windows scheme.
+        return drawCursor(cursor.LoadCursorW(null,Pointer.createConstant(32512)),x,y);
+    }
+    boolean drawCursor(Pointer icon,int x,int y){
         if(icon==null)return false;
         if(!icon.equals(lastIcon)){
             if(cursor.GetIconInfo(icon,iconInfo)==0)return false;
