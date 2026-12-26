@@ -1,0 +1,71 @@
+name: flowly LAN and custom cursor
+on:
+  push:
+    paths: ['.github/workflows/check213.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: monitor-runtime
+          run-id: 51900022249
+          github-token: ${{ github.token }}
+      - name: Check request delivery and native cursor
+        run: |
+          @'
+          package ru.pereliv.flow;
+          import java.net.*;
+          import java.awt.*;
+          import java.util.concurrent.*;
+          import com.sun.jna.*;
+          public class LanCheck {
+            public interface U extends com.sun.jna.win32.StdCallLibrary {
+              Pointer LoadCursorW(Pointer module,Pointer name);
+              Pointer SetCursor(Pointer icon);
+              int ShowCursor(int yes);
+              int GetCursorInfo(Pointer info);
+            }
+            public static void main(String[] args)throws Exception{
+              var addr=NetworkInterface.networkInterfaces().flatMap(n->n.inetAddresses()).filter(a->a instanceof Inet4Address&&a.isSiteLocalAddress()).findFirst().orElseThrow();
+              CountDownLatch invite=new CountDownLatch(1);
+              try(Near n=new Near(Near.token(),"WinTest","pc",new Near.Events(){
+                public void changed(){}
+                public void invite(Near.Peer p,String key){if(key.equals("R")&&p.name.equals("TestTablet"))invite.countDown();}
+              })){
+                for(int i=0;i<50&&n.socket==null;i++)Thread.sleep(50);
+                if(n.socket==null)throw new AssertionError("UDP bind failed");
+                byte[] b=("PL22|"+Near.token()+"|tablet|TestTablet|R").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                n.socket.send(new DatagramPacket(b,b.length,addr,Near.PORT));
+                if(!invite.await(3,TimeUnit.SECONDS))throw new AssertionError("No invite");
+                System.out.println("Request delivered to PC listener");
+              }
+              var dm=GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().getDisplayMode();
+              int w=dm.getWidth(),h=dm.getHeight();
+              try(var grab=new DesktopFrames(null,w,h,w,h);var info=new Memory(24)){
+                U u=Native.load("user32",U.class);
+                var cross=u.LoadCursorW(null,Pointer.createConstant(32515));
+                if(cross==null)throw new AssertionError("No crosshair");
+                var draw=DesktopFrames.class.getDeclaredMethod("systemCursor",int.class,int.class);draw.setAccessible(true);
+                var last=DesktopFrames.class.getDeclaredField("lastIcon");last.setAccessible(true);
+                var old=u.SetCursor(cross);int shows=1;
+                try{
+                  while(u.ShowCursor(1)<0&&shows<20)shows++;
+                  info.setInt(0,24);u.GetCursorInfo(info);
+                  System.out.println("Crosshair selected "+cross.equals(info.getPointer(8))+" flags "+info.getInt(4));
+                  if(!(boolean)draw.invoke(grab,100,100)||!cross.equals(last.get(grab)))throw new AssertionError("Native cursor not drawn");
+                  System.out.println("Native crosshair rendered using DrawIconEx");
+                }finally{u.SetCursor(old);while(shows-->0)u.ShowCursor(0);}
+              }
+              Release.latest(true);System.out.println("Live GitHub release list parsed");
+            }
+          }
+          '@ | Set-Content -Encoding ascii LanCheck.java
+          & "$env:JAVA_HOME_21_X64\bin\javac.exe" -cp '.;*' -d . LanCheck.java
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\runtime\bin\java.exe -cp '.;*' '-Djava.net.preferIPv4Stack=true' ru.pereliv.flow.LanCheck
+          exit $LASTEXITCODE
