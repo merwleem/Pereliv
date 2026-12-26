@@ -18,7 +18,7 @@ jobs:
       - id: apply
         run: |
           if [ -f monitor.patch ]; then
-            echo 'baf988ea57c9d03dbe6154c80ac414f58a10f9faf3f90270e8f70b8c44509fe0  monitor.patch' | sha256sum -c -
+            echo '324b962305d0cded4e66b96413a584381e31dbf22c738a45eb69a3a0ca78dc28  monitor.patch' | sha256sum -c -
             git apply --index --whitespace=nowarn monitor.patch
             git rm monitor.patch
             git config user.name 'github-actions[bot]'
@@ -60,7 +60,7 @@ jobs:
           sudo apt-get -qq update
           sudo apt-get install -y -qq nsis imagemagick gcc-mingw-w64-x86-64 mingw-w64-common
           bash flowly-windows/build.sh
-          javac -encoding UTF-8 -cp 'win/dist/*' -d win/dist flowly-windows/tests/{ServerCheck,TabletCheck}.java flowly-android/src/flowly/{Link,Touch}.java
+          javac -encoding UTF-8 -cp 'win/dist/*' -d win/dist flowly-windows/tests/{ServerCheck,TabletCheck,Check23}.java flowly-android/src/flowly/{Link,Touch}.java
           sha256sum flowly-2.13-Windows-x64-Setup.exe
       - uses: actions/upload-artifact@v6
         with:
@@ -83,6 +83,8 @@ jobs:
           name: monitor-runtime
       - name: Test FPS, window recovery, detach and reconnect
         run: |
+          & .\runtime\bin\java.exe -cp '.;*' '-Djava.net.preferIPv4Stack=true' ru.pereliv.flow.Check23
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $cat = '.\legal\MttVDD.cat'
           if ((Get-FileHash $cat).Hash -ne 'ee3501e3120210e16cf198b57cac55b23f4ad41a58f597199d99c47d6a5f5ac8') { throw 'Wrong VDD catalog' }
           $sig = Get-AuthenticodeSignature $cat
@@ -123,4 +125,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REV: ${{ needs.source.outputs.rev }}
         run: |
-          gh release create v2.13 flowly-2.13-Windows-x64-Setup.exe flowly-2.13-Android-local-signing.zip --repo merwleem/flowly --target "$REV" --draft --title 'flowly 2.13 · Устройства рядом и системный курсор' --notes 'Сначала выбери устройство в сети. Коды остались ниже. Windows передаёт системный курсор и поддерживает режимы до 90 и 120 кадров/с. Улучшили обработку приглашений и поиск обновлений для каждой платформы. Для Android в архиве лежат неподписанный APK и сценарий локальной подписи оригинальным ключом. Устанавливаемая версия Android пока [2.12](https://github.com/merwleem/flowly/releases/download/v2.12/flowly-2.12.apk).'
+          export GH_REPO=merwleem/flowly
+          id=$(gh api repos/merwleem/flowly/releases --jq '.[] | select(.draft and .tag_name=="v2.13") | .id')
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh api -X PATCH "repos/merwleem/flowly/releases/$id" -f target_commitish="$REV" --silent
+          gh release upload v2.13 flowly-2.13-Windows-x64-Setup.exe --clobber
