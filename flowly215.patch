@@ -1,0 +1,1400 @@
+diff --git a/README.md b/README.md
+index 1798dfd..add5158 100644
+--- a/README.md
++++ b/README.md
+@@ -64,3 +64,13 @@
+ Публикуй стабильные теги вида `v2.14` или `v2.14.1`. При выпуске увеличивай версию в Release.java, а для Android также versionCode и versionName. Файлы должны называться `flowly-2.14-stable.apk` и `flowly-2.14-Windows-x64-Setup.exe` с номером из тега. Подписывай Stable одним и тем же ключом. Не добавляй ключ или пароль в репозиторий.
+ 
+ Перед публикацией запусти `python3 tools/update-index.py flowly-2.14-stable.apk flowly-2.14-Windows-x64-Setup.exe` и приложи полученный `flowly-updates.json` к релизу для резервной проверки. Для обновления одной платформы передай также последний файл другой платформы с его оригинальным именем.
++
++## USB и второй монитор · 2.15
++
++1. Установи flowly 2.15 на Windows и Android. Возьми USB-кабель с передачей данных. На Android включи отладку по USB и подтверди ключ своего ПК. Подключи только одно Android-устройство по USB.
++2. В Android выбери «Проводное», затем «Запросить экран», «Показать свой экран» или «Второй монитор». Нажми «Подключиться по USB».
++3. На ПК выбери «Проводное». Если ADB не найден, укажи adb.exe из папки scrcpy или из распакованных [Platform-Tools](https://developer.android.com/tools/releases/platform-tools). Введи код с Android и подтверди показ на отправителе.
++
++Отладка даёт компьютеру расширенный доступ. Доверяй только своему ПК и отключи отладку после работы. flowly использует временное перенаправление ADB и обычное подтверждение сеанса. Для показа экрана по кабелю Wi-Fi и режим модема не нужны. Вкладка файлов по-прежнему работает по сети.
++
++Для отдельного рабочего стола нужен Virtual Display Driver на ПК. Выбери «Как на устройстве», 16:9 или 4:3. flowly запрашивает ближайший доступный режим драйвера. Настройки уже установленного VDD сохраняются. Если нужен весь рабочий стол на планшете 4:3 без полос, выбери 4:3. Для трансляции 16:9 доступны «Вместить» (весь кадр), «Заполнить» (срезает края) и «Растянуть» (изменяет пропорции). Эти параметры есть в меню просмотра Android и на панели просмотра Windows.
+diff --git a/flowly-android/AndroidManifest.xml b/flowly-android/AndroidManifest.xml
+index 649eab7..b1f685f 100644
+--- a/flowly-android/AndroidManifest.xml
++++ b/flowly-android/AndroidManifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    package="ru.merwleem.flowly.stable" android:versionCode="30" android:versionName="2.14">
++    package="ru.merwleem.flowly.stable" android:versionCode="31" android:versionName="2.15">
+     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+     <uses-permission android:name="android.permission.INTERNET"/>
+     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+diff --git a/flowly-android/build.sh b/flowly-android/build.sh
+index 9855bf5..c1c3719 100644
+--- a/flowly-android/build.sh
++++ b/flowly-android/build.sh
+@@ -31,9 +31,9 @@ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target
+ java -Xmx1700m -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 26 --lib "$API" --pg-conf proguard.pro --output "$WORK/dex" "$WORK/code.jar" "$ZX" "$BC" "$WORK/colors.jar"
+ (cd "$WORK/dex" && zip -q "$WORK/app.apk" classes*.dex)
+ "$BT/zipalign" -f -p 4 "$WORK/app.apk" "$WORK/aligned.apk"
+-cp "$WORK/aligned.apk" "$B/flowly-2.14-unsigned.apk"
++cp "$WORK/aligned.apk" "$B/flowly-2.15-unsigned.apk"
+ if [[ -n "${KEYSTORE:-}" ]]; then
+-    bash sign.sh "$B/flowly-2.14-unsigned.apk" "$B/flowly-2.14-stable.apk"
++    bash sign.sh "$B/flowly-2.15-unsigned.apk" "$B/flowly-2.15-stable.apk"
+ else
+     echo "Unsigned APK in $B. Supply the original KEYSTORE to sign the release."
+ fi
+diff --git a/flowly-android/sign-local.cmd b/flowly-android/sign-local.cmd
+index 4f549c5..f3d085b 100644
+--- a/flowly-android/sign-local.cmd
++++ b/flowly-android/sign-local.cmd
+@@ -5,15 +5,15 @@ if not defined ANDROID_HOME set "ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk"
+ set "TOOL=%ANDROID_HOME%\build-tools\35.0.0\apksigner.bat"
+ if not exist "%TOOL%" (echo Install Android SDK Build Tools 35.0.0 first. & pause & exit /b 1)
+ if "%~1"=="" (echo Drag the original flowly keystore onto this script. & pause & exit /b 1)
+-if not exist "flowly-2.14-unsigned.apk" (echo Missing unsigned APK. & pause & exit /b 1)
+-call "%TOOL%" sign --ks "%~f1" --ks-key-alias flowly --v4-signing-enabled false --out "flowly-2.14-check.apk" "flowly-2.14-unsigned.apk"
++if not exist "flowly-2.15-unsigned.apk" (echo Missing unsigned APK. & pause & exit /b 1)
++call "%TOOL%" sign --ks "%~f1" --ks-key-alias flowly --v4-signing-enabled false --out "flowly-2.15-check.apk" "flowly-2.15-unsigned.apk"
+ if errorlevel 1 goto failed
+-call "%TOOL%" verify --print-certs "flowly-2.14-check.apk" > "flowly-2.14-cert.txt"
++call "%TOOL%" verify --print-certs "flowly-2.15-check.apk" > "flowly-2.15-cert.txt"
+ if errorlevel 1 goto failed
+-findstr /i /c:"certificate SHA-256 digest: 5eb5f302e465d2ab95c09279d6b82fac265f3ca8299efec3df8c707f4f54042d" "flowly-2.14-cert.txt" >nul
++findstr /i /c:"certificate SHA-256 digest: 5eb5f302e465d2ab95c09279d6b82fac265f3ca8299efec3df8c707f4f54042d" "flowly-2.15-cert.txt" >nul
+ if errorlevel 1 goto failed
+-move /y "flowly-2.14-check.apk" "flowly-2.14-stable.apk"
+-echo Signed and verified flowly-2.14-stable.apk
++move /y "flowly-2.15-check.apk" "flowly-2.15-stable.apk"
++echo Signed and verified flowly-2.15-stable.apk
+ pause
+ exit /b 0
+ :failed
+diff --git a/flowly-android/sign.sh b/flowly-android/sign.sh
+index 884d6a1..26d1fec 100644
+--- a/flowly-android/sign.sh
++++ b/flowly-android/sign.sh
+@@ -2,8 +2,8 @@
+ # Sign locally with the existing key. This script never generates a replacement.
+ set -euo pipefail
+ root=$(cd "$(dirname "$0")" && pwd)
+-infile="${1:-$root/out/flowly-2.14-unsigned.apk}"
+-outfile="${2:-$root/out/flowly-2.14-stable.apk}"
++infile="${1:-$root/out/flowly-2.15-unsigned.apk}"
++outfile="${2:-$root/out/flowly-2.15-stable.apk}"
+ : "${KEYSTORE:?Provide the original release keystore}" "${KS_PASS_FILE:?Provide the password file}"
+ fingerprint=$(keytool -exportcert -alias flowly -keystore "$KEYSTORE" -storepass:file "$KS_PASS_FILE" | sha256sum | cut -d' ' -f1)
+ if [[ "$fingerprint" != "$(cat "$root/android.sha256")" ]]; then
+diff --git a/flowly-android/src/flowly/MainActivity.java b/flowly-android/src/flowly/MainActivity.java
+index ab2114b..34ebc3d 100644
+--- a/flowly-android/src/flowly/MainActivity.java
++++ b/flowly-android/src/flowly/MainActivity.java
+@@ -115,7 +115,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         ViewerService.channels(this);
+         quality=prefs.getInt("quality",1);
+         asked=prefs.getBoolean("asked",false);
+-        if(state!=null)consentId=state.getLong("consent");
++        if(state!=null){consentId=state.getLong("consent");medium=state.getInt("medium");action=state.getInt("action");}
+         Session.ui=this;
+         root=new FrameLayout(this);
+         if(Build.VERSION.SDK_INT>=30){
+@@ -136,7 +136,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         if(root!=null)root.setPadding(full?0:leftInset,full?0:topInset,full?0:rightInset,full?0:bottomInset);
+     }
+     @Override public void onSaveInstanceState(Bundle out){
+-        super.onSaveInstanceState(out);out.putLong("consent",consentId);
++        super.onSaveInstanceState(out);out.putLong("consent",consentId);out.putInt("medium",medium);out.putInt("action",action);
+     }
+     @Override public void onConfigurationChanged(Configuration c){
+         super.onConfigurationChanged(c);
+@@ -192,6 +192,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         Session s=Session.active;
+         if(s!=null&&(s.phase==LIVE||s.phase==WATCH)){moveTaskToBack(true);return;}
+         if(s!=null||page!=HOME){home();return;}
++        if(medium!=0){step(action==0?0:medium,0);return;}
+         finish();
+     }
+     private void home(){
+@@ -423,7 +424,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         final Bunny target=badge;
+         Runnable done=()->{
+             if(!isFinishing()&&!isDestroyed()&&resumed&&Session.active==null&&page==HOME
+-                &&prefs.getInt("tourVersion",-1)!=installed()&&tour==null) tourStep(0);
++                &&medium==0&&prefs.getInt("tourVersion",-1)!=installed()&&tour==null) badge.setContentDescription("Зайчик flowly · Как подключиться");
+         };
+         if(!animate||!motion()){root.post(done);return;}
+         FrameLayout layer=new FrameLayout(this);
+@@ -470,7 +471,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+     }
+     private void tourStep(int i){
+         String[] titles={"Привет! Я зайчик flowly","Покажем экран?","А ещё можно отправлять файлы"};
+-        String[] tips={"Открой flowly на обоих устройствах и подключи их к одной сети Wi-Fi. Выбери второе устройство в списке рядом.",
++        String[] tips={"Выбери Wi-Fi или кабель, а затем действие. Для проводного подключения включи отладку по USB.",
+             "Выбери устройство в одной сети или нажми «Создать код». На втором устройстве выбери «Ввести код». Управление разрешай только тем, кому доверяешь.",
+             "Открой «Файлы», выбери фото или документ и передай код получателю. Чтобы снова увидеть подсказки, нажми на зайчика вверху."};
+         tour=sheet("Знакомство  ·  "+(i+1)+" из 3","",(dlg,col)->{
+@@ -1018,17 +1019,82 @@ public final class MainActivity extends Activity implements Session.Ui {
+         }
+     }
+ 
++    private static final int REQUEST_SCREEN=1,SHOW_SCREEN=2,SECOND=3;
++    private static final String[] ASPECT={"Как на устройстве","16:9","4:3"};
++    private static final String[] SIZING={"Вместить","Заполнить","Растянуть"};
++    int medium,action;
++    private void step(int transport,int choice){
++        medium=transport;action=choice;if(medium==2)stopDiscovery();else if(near==null)discover();manual=false;address="";digits="";
++        lastScreen=-1;redraw();
++    }
++    private void openUsb(){
++        try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));}
++        catch(Exception unsupported){toast("Откройте настройки разработчика и включите отладку по USB.");}
++    }
++    private void usbStart(){
++        if(Session.active!=null)Session.active.dismiss();
++        if(action!=SHOW_SCREEN)notifyViewer();
++        Session s=session(action==SHOW_SCREEN,Lan.code(),"");
++        s.start();
++        if(!s.host)ViewerService.keep(s);
++    }
+     private void landing(){
+-        scaffold(true,true);hero();
+-        String main="Один экран\nна двоих";
+-        SpannableString h=new SpannableString(main);
+-        h.setSpan(new ForegroundColorSpan(primary),11,main.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+-        TextView head=text(h,wide?50:39,ink,800);head.setLineSpacing(-d(2),1f);add(left,head,wide?24:14);
++        scaffold(medium==0,true);nearbyList=null;
++        if(medium==0||wide)hero();
++        String[] questions={"Как подключиться?","Что хотите сделать?","Запросить экран","Показать свой экран","Второй монитор"};
++        add(left,text(questions[medium==0?0:action+1],wide?39:31,ink,800),18);
++        if(medium==0){
++            add(right,button("Беспроводное",Art.WIFI,primary,onPrimary,()->step(1,0)),22);
++            add(right,button("Проводное",Art.LINK,tonal,onTonal,()->step(2,0)),10);
++            add(right,text("Wi-Fi или USB-кабель с передачей данных",15,muted,450),14);
++            return;
++        }
++        add(left,text(medium==2?"USB  ·  Проводное":"Wi-Fi  ·  Беспроводное",16,primary,600),8);
++        if(action==0){
++            add(right,button("Запросить экран",Art.SCREEN,primary,onPrimary,()->step(medium,REQUEST_SCREEN)),22);
++            add(right,button("Показать свой экран",Art.CAST,tonal,onTonal,()->step(medium,SHOW_SCREEN)),9);
++            add(right,button("Второй монитор",Art.PC,soft,ink,()->step(medium,SECOND)),9);
++            add(right,text("Для второго монитора нужен ПК с Windows и драйвером flowly.",14,muted,450),12);
++            return;
++        }
++        if(medium==2){
++            add(left,note(Art.LINK,"Соедините Android и ПК кабелем для передачи данных. Включите отладку по USB и подтвердите доступ только для своего ПК.",onTonal,tonal),16);
++            add(left,button("Настройки разработчика",Art.SETTINGS,soft,ink,this::openUsb),7);
++            add(left,text("Если раздел скрыт, нажмите 7 раз на номер сборки в сведениях об устройстве.",14,muted,450),8);
++        }
++        if(action==SECOND){
++            section(right,"Формат рабочего стола",16);
++            int chosen=prefs.getInt("ratio",0);
++            for(int j=0;j<ASPECT.length;j++){
++                int k=j;
++                add(right,option(chosen==j?Art.CHECK:Art.TV,ASPECT[j],j==0?"Подстроить под планшет":j==1?"Широкоэкранный":"Классический",j==0,j==2,()->{prefs.edit().putInt("ratio",k).apply();redraw();}),4);
++
++            }
++            add(right,text("Выбран формат «"+ASPECT[chosen]+"». Доступные размеры зависят от драйвера ПК.",14,muted,450),9);
++        }
++        if(medium==2){
++            add(right,button("Подключиться по USB",Art.LINK,primary,onPrimary,this::usbStart),18);
++            add(right,text("На ПК выберите «Проводное» и введите код с этого устройства. Wi-Fi не нужен.",15,muted,450),12);
++            return;
++        }
+         nearPanel(right);
+-        add(right,option(Art.TV,"Доверенные устройства",Standby.running!=null?"Ожидание включено":"Быстрый показ без повторного кода",true,true,()->go(DEVICES)),12);
++        if(medium==1&&action!=SECOND)add(right,option(Art.TV,"Доверенные устройства","Подключение без кода",true,true,()->go(DEVICES)),12);
+         section(right,"Подключение по коду",18);
+-        add(right,button("Создать код",Art.CAST,soft,ink,this::send),6);
+-        add(right,button("Ввести код",Art.KEYS,soft,ink,this::entry),5);
++        if(action==SHOW_SCREEN)add(right,button("Создать код",Art.CAST,soft,ink,this::send),6);
++        else add(right,button("Ввести код",Art.KEYS,soft,ink,this::entry),5);
++    }
++    private Session session(boolean host,String code,String ip){
++        Session s=new Session(this,host,code,ip,quality);
++        s.wired=medium==2;
++        if(!host&&action!=SHOW_SCREEN)s.requested=action;
++        return s;
++    }
++    private void selectPeer(Near.Peer p,String saved){
++        if(!saved.isEmpty()&&medium!=2){trustedAction(saved,action==SHOW_SCREEN);return;}
++        if(action==SHOW_SCREEN){connectNear(p,true,"");return;}
++        if(near==null)return;
++        near.request(p.ip,()->handler.post(()->{if(resumed&&Session.active==null)toast("Нет ответа. Попробуйте подключение по коду.");}));
++        toast("Запрос отправлен");
+     }
+     private void go(int where){
+         page=where;redraw();
+@@ -1106,7 +1172,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         if(Session.active!=null||Trusted.name(this,key).isEmpty())return;
+         page=HOME;
+         notifyViewer();
+-        Session s=new Session(this,showMine,"","",quality);
++        Session s=session(showMine,"","");
+         if(near!=null)for(Near.Peer p:near.peers.values())if(key.equals(Trusted.nearby(this,p))){s.route=p.ip;break;}
+         s.invite(key);
+         if(!showMine)ViewerService.keep(Session.active);
+@@ -1147,6 +1213,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         add(left,button("Ввести код",Art.TV,soft,primary,this::entry),6);
+     }
+     private void trustButton(Session s){
++        if(s.wired)return;
+         if(s.pairKey.isEmpty()||!s.trusted.isEmpty())return;
+         boolean known=!Trusted.name(this,s.pairKey).isEmpty();
+         if(known&&s.link!=null&&s.link.matches.contains(s.pairKey)){
+@@ -1314,7 +1381,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+     }
+     void discover(){
+         stopDiscovery();
+-        if(!prefs.getBoolean("near",true))return;
++        if(medium==2||!prefs.getBoolean("near",true))return;
+         try{
+             android.net.wifi.WifiManager wifi=getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
+             nearbyLock=wifi.createMulticastLock("Pereliv:near");nearbyLock.setReferenceCounted(false);nearbyLock.acquire();
+@@ -1323,7 +1390,10 @@ public final class MainActivity extends Activity implements Session.Ui {
+             public void changed(){handler.post(()->renderNear());}
+             public void invite(Near.Peer p,String key){handler.post(()->{
+                 if(!resumed||near==null||askingNear||Session.active!=null||(page!=HOME&&page!=DEVICES))return;
+-                boolean host=key.equals("R");askingNear=true;
++                if(medium==2)return;
++                boolean host=key.equals("R");
++                if(!host&&action==SECOND&&!"pc".equals(p.kind))return;
++                askingNear=true;
+                 Dialog request=sheet(host?"Запрос экрана":"Приглашение к просмотру","",(dialog,col)->{
+                     add(col,option(deviceIcon(p.kind),p.name,p.ip,true,true,null),16);
+                     add(col,text(host?"Устройство хочет видеть ваш экран. Разрешить подключение?":"Вам предлагают посмотреть экран этого устройства.",17,ink,500),16);
+@@ -1340,12 +1410,12 @@ public final class MainActivity extends Activity implements Session.Ui {
+     void connectNear(Near.Peer p,boolean host,String key){
+         if(Session.active!=null||near==null)return;
+         page=HOME;if(!host)notifyViewer();
+-        Session s=new Session(this,host,host?Near.token():key,p.ip,quality);s.start();
++        Session s=session(host,host?Near.token():key,p.ip);s.start();
+         if(!host)ViewerService.keep(s);
+     }
+     void nearPanel(LinearLayout col){
+-        if(!prefs.getBoolean("near",true))return;
+-        section(col,"Устройства в одной сети",10);nearbyList=column();add(col,nearbyList,4);renderNear();
++        if(medium==2||!prefs.getBoolean("near",true))return;
++        section(col,medium==2?"Устройства по кабелю":action==SECOND?"Компьютеры рядом":"Устройства в одной сети",10);nearbyList=column();add(col,nearbyList,4);renderNear();
+     }
+     void renderNear(){
+         if(nearbyList==null||near==null||Session.active!=null||(page!=HOME&&page!=DEVICES))return;
+@@ -1353,8 +1423,13 @@ public final class MainActivity extends Activity implements Session.Ui {
+         java.util.Set<String> shown=new java.util.HashSet<>();
+         for(Near.Peer p:near.peers.values()){
+             
++            if(action==SECOND&&!"pc".equals(p.kind))continue;
+             if(!shown.add(p.beacon))continue;
+             String saved=Trusted.nearby(this,p);
++            if(page==HOME&&action!=0){
++                add(nearbyList,option(deviceIcon(p.kind),p.name,p.ip,true,true,()->selectPeer(p,saved)),5);
++                continue;
++            }
+             if(!saved.isEmpty()){
+                 if(page==DEVICES)continue;
+                 String name=Trusted.name(this,saved);
+@@ -1370,7 +1445,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+                 add(col,button("Запросить экран",Art.SCREEN,soft,ink,()->{dlg.dismiss();if(near!=null){near.request(p.ip,()->handler.post(()->{if(resumed&&Session.active==null)toast("Нет ответа. Проверьте видимость ПК в сети или введите код.");}));toast("Запрос отправлен");}}),6);
+             })),5);
+         }
+-        if(nearbyList.getChildCount()==0)add(nearbyList,text(shown.isEmpty()?"Ищем устройства в Wi-Fi…":"Знакомые устройства в списке ниже.",14,muted,450),5);
++        if(nearbyList.getChildCount()==0)add(nearbyList,text(shown.isEmpty()?(medium==2?"Ищем устройства по кабелю…":"Ищем устройства в Wi-Fi…"):"Знакомые устройства в списке ниже.",14,muted,450),5);
+     }
+     private void updatePrompt(String title,String message,String action,int icon,String cancel,Runnable run){
+         sheet(title,message,(dialog,content)->{
+@@ -1528,7 +1603,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
+         section(right,"О программе",20);
+         add(right,option(Art.INFO,"О flowly","Версия, лицензии и сертификат",true,true,this::about),8);
+-        add(right,center("flowly  ·  2.14",14,muted,450),24);
++        add(right,center("flowly  ·  2.15",14,muted,450),24);
+         TextView credit=center("developed by merwleem :P",14,primary,500);
+         credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+         credit.setMinHeight(d(48));
+@@ -1576,7 +1651,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         }catch(Exception e){toast("Не удалось прочитать сертификат приложения");}
+     }
+     private void about(){
+-        sheet("О программе","flowly 2.14  ·  Android\nРазработчик — merwleem",(dlg,col)->{
++        sheet("О программе","flowly 2.15  ·  Android\nРазработчик — merwleem",(dlg,col)->{
+             add(col,button("Сертификат APK",Art.LOCK,primary,onPrimary,this::certificate),18);
+             section(col,"Лицензии и уведомления",20);
+             add(col,option(Art.PALETTE,"Material Components 1.13.0","Color Utilities · Apache 2.0",true,false,
+@@ -1649,7 +1724,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+             asked=true;prefs.edit().putBoolean("asked",true).apply();
+             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},82);
+         }
+-        page=HOME;new Session(this,true,"","",quality).start();
++        page=HOME;session(true,"","").start();
+     }
+     private void entry(){
+         if(Session.active!=null)Session.active.dismiss();
+@@ -1667,7 +1742,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         }
+         hideKeys();page=HOME;
+         notifyViewer();
+-        new Session(this,false,digits,manual?address:"",quality).start();
++        session(false,digits,manual?address:"").start();
+         ViewerService.keep(Session.active);
+     }
+     private void error(String msg){pinError.setText(msg);pinError.setVisibility(View.VISIBLE);pinError.announceForAccessibility(msg);}
+@@ -1723,7 +1798,8 @@ public final class MainActivity extends Activity implements Session.Ui {
+             title(s.joined?"Подключено":"Приглашаем «"+s.peer+"»",s.joined?"Откройте «flowly» на принимающем устройстве.":"На втором устройстве должно быть включено ожидание в одной сети Wi-Fi.",Art.CAST);
+             add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),16);return;
+         }
+-        title("Код подключения","На втором устройстве выберите «Ввести код» и введите этот код.",Art.CAST);
++        if(s.wired)title("Код USB","На ПК откройте flowly → Проводное. Введите код и подтвердите отладку на Android.",Art.LINK);
++        else title("Код подключения","На втором устройстве выберите «Ввести код» и введите этот код.",Art.CAST);
+         LinearLayout card=column();pad(card,14,22);card.setBackground(round(tonal,34));
+         TextView code=center(s.pin.substring(0,3)+" "+s.pin.substring(3),54,onTonal,700);
+         code.setTextDirection(View.TEXT_DIRECTION_LTR);code.setLetterSpacing(.035f);code.setSingleLine();
+@@ -1733,6 +1809,12 @@ public final class MainActivity extends Activity implements Session.Ui {
+         if(entering)appear(code,9,95,.88f);
+         clock=center("Код действует ещё 05:00",14,onTonal,500);
+         add(card,clock,5);add(right,card,wide?0:22);
++        if(s.wired){
++            add(right,button("Новый код",Art.REFRESH,soft,ink,this::usbStart),12);
++            if(s.host)qualityBar(s);
++            add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),10);
++            return;
++        }
+         add(right,button("Новый код",Art.REFRESH,Color.TRANSPARENT,primary,()->{s.dismiss();send();}),2);
+         qualityBar(s);
+         if(!s.address.isEmpty())add(right,note(Art.WIFI,"IP устройства\n"+s.address,muted,soft),20);
+@@ -1896,10 +1978,11 @@ public final class MainActivity extends Activity implements Session.Ui {
+         scaffold(false,false);
+         String h="Готовим код",sub="Оставьте приложение открытым.";
+         if(s.phase==SEARCH){h="Ищем устройство";sub="Оба устройства должны быть в одной сети Wi-Fi.";}
++        if(s.wired&&(s.phase==SEARCH||s.phase==START)){h="Готовим USB";sub="Откройте «Проводное» в flowly на компьютере.";}
+         if(s.phase==CHECK){h="Проверяем код";sub="Устанавливаем защищённое соединение.";}
+         if(s.phase==PENDING){h="Ждём разрешения";sub="Подтвердите показ на устройстве «"+s.peer+"» и разрешите захват экрана в Android.";}
+         if(s.nearby()&&(s.phase==START||s.phase==CHECK||s.phase==SEARCH)){
+-            h=s.host?"Отправляем приглашение":"Подключаемся по Wi-Fi";
++            h=s.host?"Отправляем приглашение":s.wired?"Подключаемся по кабелю":"Подключаемся по Wi-Fi";
+             sub="Устройство · "+s.manual;
+         }
+         if(!s.trusted.isEmpty()&&s.phase==START)h="Отправляем приглашение";
+@@ -1920,7 +2003,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         Art pulse=new Art(this,Art.PULSE,accent);pulse.palette=colors;left.addView(pulse,lp(d(96),d(96)));
+         TextView headline=text(h,wide?38:32,ink,700);add(left,headline,22);add(left,text(sub,16,muted,400),10);
+         if(!s.host)add(right,note(Art.TV,"Ваше устройство\n"+s.name,onTonal,tonal),wide?0:25);
+-        if(s.phase==PENDING)trustButton(s);
++        if(s.phase==PENDING&&!s.wired)trustButton(s);
+         add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),22);
+     }
+     private void live(Session s){
+@@ -1962,9 +2045,10 @@ public final class MainActivity extends Activity implements Session.Ui {
+         scaffold(false,false);
+         boolean normal=s.liveAt!=0;
+         title(normal?"Показ завершён":"Нет подключения",s.result,normal?Art.CHECK:Art.INFO);
+-        if(normal)trustButton(s);
++        if(normal&&!s.wired)trustButton(s);
+         if(normal)add(right,note(Art.TV,s.peer+"  ·  "+time((s.finishedAt-s.liveAt)/1000),onTonal,tonal),wide?0:24);
+-        if(!s.trusted.isEmpty())add(right,button("Мои устройства",Art.TV,primary,onPrimary,()->{s.dismiss();go(DEVICES);}),wide&&!normal?0:24);
++        if(s.wired)add(right,button("Подключиться по USB",Art.LINK,primary,onPrimary,this::usbStart),14);
++        else if(!s.trusted.isEmpty())add(right,button("Мои устройства",Art.TV,primary,onPrimary,()->{s.dismiss();go(DEVICES);}),wide&&!normal?0:24);
+         else if(s.nearby())add(right,button("Устройства рядом",Art.WIFI,primary,onPrimary,()->{
+             s.dismiss();go(DEVICES);
+         }),wide&&!normal?0:24);
+@@ -1974,7 +2058,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+     }
+     private void guide(){
+         scaffold(false,false);
+-        title("Как подключиться","Установите «flowly» на оба устройства. Подключите их к одной сети Wi-Fi или раздайте Wi-Fi с телефона.",Art.HELP);
++        title("Как подключиться","Откройте flowly на обоих устройствах. Выберите Wi-Fi или соедините ПК с Android и включите отладку по USB. Затем выберите действие и устройство.",Art.HELP);
+         add(right,note(Art.CAST,"На устройстве, экран которого хотите передать, нажмите «Создать код».",onTonal,tonal),wide?0:22);
+         add(right,note(Art.KEYS,"На втором устройстве нажмите «Ввести код» и введите код. Если поиск не сработал, укажите IP с экрана кода.",ink,soft),7);
+         add(right,note(Art.CHECK,"Сверьте имя, выберите «Только показ» или «Показ и управление» и разрешите захват экрана в Android.",onGreen,green),7);
+@@ -2096,6 +2180,14 @@ public final class MainActivity extends Activity implements Session.Ui {
+     private void viewerOptions(Session s){
+         wheelUsed=true;
+         sheet(s.peer,resolution.getText().toString(),(dlg,col)->{
++            section(col,"Размер изображения",12);
++            String[] hints={"Весь экран с сохранением пропорций","Без полос, края обрезаются","Без полос, пропорции изменятся"};
++            for(int i=0;i<3;i++){
++                int choice=i;
++                add(col,option(choice==prefs.getInt("screenFit",0)?Art.CHECK:Art.SCREEN,SIZING[i],hints[i],i==0,i==2,()->{
++                    prefs.edit().putInt("screenFit",choice).apply();dlg.dismiss();fitVideo();
++                }),4);
++            }
+             if(movable()){
+                 LinearLayout positions=row();
+                 String[] labels={"Слева","В центре","Справа"};
+@@ -2435,8 +2527,8 @@ public final class MainActivity extends Activity implements Session.Ui {
+         Session s=Session.active;
+         if(s==null||s.width<=0||s.height<=0)return;
+         if(watch!=null&&display!=null&&watch.getWidth()>0&&watch.getHeight()>0){
+-            float scale=Math.min((float)watch.getWidth()/s.width,(float)watch.getHeight()/s.height);
+-            int w=Math.round(s.width*scale),h=Math.round(s.height*scale);
++            int[] frame=ScreenFit.size(watch.getWidth(),watch.getHeight(),s.width,s.height,prefs.getInt("screenFit",0));
++            int w=frame[0],h=frame[1];
+             FrameLayout.LayoutParams a=(FrameLayout.LayoutParams)display.getLayoutParams();
+             int gap=watch.getWidth()-w;
+             int align=getResources().getConfiguration().smallestScreenWidthDp>=600&&gap>=d(80)?dock:0;
+diff --git a/flowly-android/src/flowly/Release.java b/flowly-android/src/flowly/Release.java
+index 0a4a265..93a3ab0 100644
+--- a/flowly-android/src/flowly/Release.java
++++ b/flowly-android/src/flowly/Release.java
+@@ -14,7 +14,7 @@ final class Release {
+             URL u=new URL(url);String host=u.getHost();
+             if(!u.getProtocol().equals("https")||!(host.equals("github.com")||host.equals("api.github.com")||host.endsWith(".githubusercontent.com")))throw new IOException();
+             HttpURLConnection c=(HttpURLConnection)u.openConnection();
+-            c.setRequestProperty("User-Agent","flowly/2.14");c.setInstanceFollowRedirects(false);
++            c.setRequestProperty("User-Agent","flowly/2.15");c.setInstanceFollowRedirects(false);
+             c.setUseCaches(false);c.setConnectTimeout(10000);c.setReadTimeout(25000);
+             int code=c.getResponseCode();
+             if(code==200)return c.getInputStream();
+@@ -62,7 +62,7 @@ final class Release {
+         return n;
+     }
+     static Release parse(String json,boolean pc)throws IOException{
+-        long best=number("2.14");Release found=null;
++        long best=number("2.15");Release found=null;
+         Pattern preview=Pattern.compile("\"(?:draft|prerelease)\"\\s*:\\s*true");
+         Pattern assets=Pattern.compile("\"assets\"\\s*:\\s*\\[");
+         for(String item:objects(json)){
+diff --git a/flowly-android/src/flowly/ScreenFit.java b/flowly-android/src/flowly/ScreenFit.java
+new file mode 100644
+index 0000000..c99cd5b
+--- /dev/null
++++ b/flowly-android/src/flowly/ScreenFit.java
+@@ -0,0 +1,14 @@
++package ru.merwleem.flowly;
++
++final class ScreenFit {
++    static int[] size(int width,int height,int videoWidth,int videoHeight,int mode){
++        if(mode==2)return new int[]{width,height};
++        double x=(double)width/videoWidth,y=(double)height/videoHeight;
++        double scale=mode==1?Math.max(x,y):Math.min(x,y);
++        return new int[]{Math.max(1,(int)Math.round(videoWidth*scale)),Math.max(1,(int)Math.round(videoHeight*scale))};
++    }
++    static int[] monitor(int w,int h,int mode){
++        int longSide=Math.max(w,h);
++        return new int[]{longSide,mode==1?Math.round(longSide*9f/16):mode==2?Math.round(longSide*3f/4):Math.min(w,h)};
++    }
++}
+diff --git a/flowly-android/src/flowly/Session.java b/flowly-android/src/flowly/Session.java
+index 51e3db5..1e41ea3 100644
+--- a/flowly-android/src/flowly/Session.java
++++ b/flowly-android/src/flowly/Session.java
+@@ -101,10 +101,13 @@ final class Session {
+         pairKey=ch.screenKey(host,Trusted.id(app),Trusted.identities(app),trusted);
+     }
+     private void refreshPair(){
++        if(wired)return;
+         peerAddress=socket.getInetAddress().getHostAddress();
+         if(link.matches.contains(pairKey))Trusted.remember(this);
+     }
+     volatile int quality,width,height;
++    boolean wired;
++    int requested;
+     volatile int rateIndex,encoderFps;
+     final FrameRate counter=new FrameRate();
+     volatile long expiry,liveAt;
+@@ -348,16 +351,16 @@ final class Session {
+             ServerSocket server=new ServerSocket();
+             listener=server;
+             server.setReuseAddress(true);
+-            server.bind(new InetSocketAddress(Lan.PORT),4);
++            server.bind(wired?UsbPort.endpoint():new InetSocketAddress(Lan.PORT),4);
+             if(closed){server.close();return;}
+-            if(trusted.isEmpty())try{
++            if(!wired&&trusted.isEmpty())try{
+                 DatagramSocket udp=new DatagramSocket(null);
+                 discovery=udp;
+                 udp.setReuseAddress(true);
+                 udp.bind(new InetSocketAddress(Lan.PORT));
+                 Lan.work("discover",()->Lan.respond(app,udp));
+             }catch(SocketException ignored){Lan.close(discovery);}
+-            address=Lan.ips();
++            address=wired?"":Lan.ips();
+             expiry=SystemClock.elapsedRealtime()+VALID;
+             post(()->{change(Phase.OFFER);main.postDelayed(expiryCheck,VALID);});
+             if(trusted.isEmpty()&&pin.length()==32&&ui instanceof MainActivity){
+@@ -369,8 +372,9 @@ final class Session {
+             while(!closed&&SystemClock.elapsedRealtime()<expiry){
+                 Socket attempt=server.accept();
+                 socket=attempt;
+-                if(closed||!Lan.local(attempt.getInetAddress())||(pin.length()==32&&trusted.isEmpty()&&!manual.equals(attempt.getInetAddress().getHostAddress()))){Lan.close(attempt);continue;}
++                if(closed||(wired?!attempt.getInetAddress().isLoopbackAddress():!Lan.local(attempt.getInetAddress()))||(pin.length()==32&&trusted.isEmpty()&&!manual.equals(attempt.getInetAddress().getHostAddress()))){Lan.close(attempt);continue;}
+                 try{
++                    if(wired)UsbPort.announce(attempt,true);
+                     Link ch=new Link(attempt,identity,password());
+                     String other=ch.names((app.getResources().getConfiguration().smallestScreenWidthDp>=600?"\u200c":"\u200d")+name);if(!ch.peerType.isEmpty())History.prefs(app).edit().putString("kind."+other,ch.peerType).apply();
+                     pairing(ch);
+@@ -412,7 +416,7 @@ final class Session {
+         }catch(Exception ex){
+             if(!closed){
+                 Log.w("Pereliv","Host",ex);
+-                fail(authenticated?DISCONNECTED:"Не удалось открыть подключение. Проверьте Wi-Fi или точку доступа и попробуйте ещё раз.");
++                fail(authenticated?DISCONNECTED:wired?"Не удалось запустить USB. Закройте другой сеанс и повторите.":"Не удалось открыть подключение. Проверьте Wi-Fi или точку доступа и попробуйте ещё раз.");
+             }
+         }finally{Lan.close(listener);Lan.close(discovery);if(closed)Lan.close(socket);}
+     }
+@@ -441,7 +445,14 @@ final class Session {
+         boolean badCode=false;
+         try{
+             List<InetAddress> addresses;
+-            if(reverse){
++            if(wired){
++                listener=new ServerSocket();listener.setReuseAddress(true);
++                listener.bind(UsbPort.endpoint(),2);
++                if(closed){Lan.close(listener);return;}
++                expiry=SystemClock.elapsedRealtime()+VALID;
++                post(()->{change(Phase.OFFER);main.postDelayed(expiryCheck,VALID);});
++                addresses=Collections.singletonList(InetAddress.getByName("127.0.0.1"));
++            }else if(reverse){
+                 try{addresses=Collections.singletonList(Trusted.request(this));}
+                 catch(Exception e){fail("Нет ответа. Включите ожидание на другом устройстве. Если там удалили привязку, подключитесь заново по коду.");return;}
+             }else if(manual.isEmpty()){
+@@ -454,10 +465,13 @@ final class Session {
+             }
+             for(InetAddress addr:addresses){
+                 if(closed)return;
+-                Socket attempt=new Socket();
++                Socket attempt=wired?listener.accept():new Socket();
+                 socket=attempt;
+                 try{
+-                    attempt.connect(new InetSocketAddress(addr,Lan.PORT),3500);
++                    if(wired){
++                        Lan.close(listener);
++                        UsbPort.announce(attempt,false);
++                    }else attempt.connect(new InetSocketAddress(addr,Lan.PORT),3500);
+                     if(closed){Lan.close(attempt);return;}
+                     post(()->change(Phase.CHECK));
+                     Link ch=new Link(attempt,null,password());
+@@ -485,6 +499,7 @@ final class Session {
+                 }
+             }
+             if(!authenticated){
++                if(wired){fail("Проверьте код, кабель и разрешение отладки по USB.");return;}
+                 if(reverse){fail("Не удалось подключиться к выбранному устройству.");return;}
+                 if(nearby()){
+                     fail("Устройство не ответило на приглашение. Обновите оба устройства до 2.6, откройте «flowly» и повторите запрос.");return;
+@@ -493,9 +508,14 @@ final class Session {
+                 return;
+             }
+             if(closed)return;
++            main.removeCallbacks(expiryCheck);
+             // This is the viewer path only. The locked-screen receiver stays mirror-only.
++            if(requested==3&&(!desktop()||!link.desktopModes)){
++                fail("Второй монитор доступен при подключении к ПК с flowly для Windows.");return;
++            }
+             if(desktop()&&link.desktopModes){
+-                if(!monitor){
++                if(!monitor&&requested!=0)extended=requested==3;
++                else if(!monitor){
+                     post(()->change(Phase.DESKTOP));
+                     if(!modeChosen.await(90,java.util.concurrent.TimeUnit.SECONDS)){
+                         fail("Время выбора режима истекло. Подключитесь ещё раз.");return;
+@@ -505,9 +525,11 @@ final class Session {
+                 synchronized(link){
+                     link.out.writeByte(extended?Link.EXTEND:Link.MIRROR);
+                     if(link.adaptive){
+-                        android.util.DisplayMetrics dm=app.getResources().getDisplayMetrics();
+-                        link.out.writeInt(Math.max(dm.widthPixels,dm.heightPixels));
+-                        link.out.writeInt(Math.min(dm.widthPixels,dm.heightPixels));
++                        android.util.DisplayMetrics dm=new android.util.DisplayMetrics();
++                        app.getSystemService(android.view.WindowManager.class).getDefaultDisplay().getRealMetrics(dm);
++                        int[] dimensions=ScreenFit.monitor(dm.widthPixels,dm.heightPixels,extended?History.prefs(app).getInt("ratio",0):0);
++                        link.out.writeInt(dimensions[0]);
++                        link.out.writeInt(dimensions[1]);
+                         link.out.writeBoolean(History.prefs(app).getBoolean("pcCompatible",false));
+                     }
+                     link.out.flush();
+diff --git a/flowly-android/src/flowly/UsbPort.java b/flowly-android/src/flowly/UsbPort.java
+new file mode 100644
+index 0000000..88a0f2f
+--- /dev/null
++++ b/flowly-android/src/flowly/UsbPort.java
+@@ -0,0 +1,18 @@
++package ru.merwleem.flowly;
++
++import java.net.*;
++import java.io.*;
++
++/** The USB transport always listens on Android. The TLS server is still the screen sender. */
++final class UsbPort {
++    static InetSocketAddress endpoint()throws IOException{
++        return new InetSocketAddress(InetAddress.getByName("127.0.0.1"),42782);
++    }
++    static void announce(Socket socket,boolean showing)throws IOException{
++        if(!socket.getInetAddress().isLoopbackAddress())throw new IOException("USB only");
++        DataOutputStream out=new DataOutputStream(socket.getOutputStream());
++        out.writeInt(0x46555331);
++        out.writeByte(showing?1:2);
++        out.flush();
++    }
++}
+diff --git a/flowly-android/tests/FormatCheck.java b/flowly-android/tests/FormatCheck.java
+new file mode 100644
+index 0000000..eb7beb1
+--- /dev/null
++++ b/flowly-android/tests/FormatCheck.java
+@@ -0,0 +1,18 @@
++package ru.merwleem.flowly;
++import java.util.Arrays;
++public class FormatCheck {
++    static void expect(int[] size,int width,int height){
++        if(size[0]!=width||size[1]!=height)throw new AssertionError(Arrays.toString(size));
++    }
++    public static void main(String[] args){
++        expect(ScreenFit.monitor(1536,2048,0),2048,1536);
++        expect(ScreenFit.monitor(1536,2048,1),2048,1152);
++        expect(ScreenFit.monitor(1920,1080,2),1920,1440);
++        expect(ScreenFit.size(1600,1200,1920,1080,0),1600,900);
++        expect(ScreenFit.size(1600,1200,1920,1080,1),2133,1200);
++        expect(ScreenFit.size(1600,1200,1920,1080,2),1600,1200);
++        expect(ScreenFit.size(1920,1080,1600,1200,1),1920,1440);
++        expect(ScreenFit.size(1600,1200,1280,960,0),1600,1200);
++        System.out.println("Aspect and scaling OK");
++    }
++}
+diff --git a/flowly-android/tests/ReleaseCheck.java b/flowly-android/tests/ReleaseCheck.java
+index 38b9183..998e236 100644
+--- a/flowly-android/tests/ReleaseCheck.java
++++ b/flowly-android/tests/ReleaseCheck.java
+@@ -6,12 +6,12 @@ public class ReleaseCheck {
+     }
+     public static void main(String[] args)throws Exception{
+         String exe="-Windows-x64-Setup.exe";
+-        String json="["+item("2.15","-stable.apk",false)+","+item("3.0","-stable.apk",true)+","+item("2.15.2",exe,false)+","+item("2.15.1",exe,false)+"]";
+-        if(!"2.15.2".equals(Release.parse(json,true).version)||!"2.15".equals(Release.parse(json,false).version))throw new AssertionError();
++        String json="["+item("2.16","-stable.apk",false)+","+item("3.0","-stable.apk",true)+","+item("2.16.2",exe,false)+","+item("2.16.1",exe,false)+"]";
++        if(!"2.16.2".equals(Release.parse(json,true).version)||!"2.16".equals(Release.parse(json,false).version))throw new AssertionError();
+         if(Release.parse(item("2.13","-stable.apk",false),false)!=null)throw new AssertionError();
+         if(Release.parse(item("2.16","-unsigned.apk",false),false)!=null)throw new AssertionError();
+-        if(Release.parse(item("2.15",".apk",false),false)!=null)throw new AssertionError("Wrong Android package");
+-        if(Release.parse(item("2.14","-stable.apk",false),false)!=null)throw new AssertionError("Same version");
++        if(Release.parse(item("2.16",".apk",false),false)!=null)throw new AssertionError("Wrong Android package");
++        if(Release.parse(item("2.15","-stable.apk",false),false)!=null)throw new AssertionError("Same version");
+         System.out.println("Release selection OK");
+     }
+ }
+diff --git a/flowly-android/tests/usb.py b/flowly-android/tests/usb.py
+new file mode 100644
+index 0000000..f653515
+--- /dev/null
++++ b/flowly-android/tests/usb.py
+@@ -0,0 +1,26 @@
++"""Exercise the actual Android screens and perform a desktop handshake on an isolated emulator."""
++import re,subprocess as sp,time,os,shutil,xml.etree.ElementTree as ET
++package='ru.merwleem.flowly.stable'
++def adb(*args):
++    return sp.check_output(['adb','-e',*args],timeout=35).decode(errors='replace')
++def ui():
++    adb('shell','uiautomator','dump','/sdcard/flowly-ui.xml')
++    return ET.fromstring(adb('exec-out','cat','/sdcard/flowly-ui.xml'))
++def tap(label):
++    for attempt in range(3):
++        screen=ui()
++        for node in screen.iter('node'):
++            if label in (node.get('text'),node.get('content-desc')):
++                x,y,r,b=map(int,re.findall('[0-9]+',node.get('bounds')))
++                adb('shell','input','tap',str((x+r)//2),str((y+b)//2));time.sleep(.6);return
++        adb('shell','input','swipe','420','850','420','270','400')
++    raise RuntimeError([i.get('text') for i in screen.iter('node') if i.get('text')])
++for mode,label in [(2,'Запросить экран'),(3,'Второй монитор'),(1,'Показать свой экран')]:
++    adb('shell','am','force-stop',package)
++    adb('shell','am','start','-W','-n',package+'/ru.merwleem.flowly.MainActivity')
++    time.sleep(2.5)
++    tap('Проводное');tap(label);tap('Подключиться по USB')
++    pin=next(x.get('text').replace(' ','') for x in ui().iter('node') if re.fullmatch(r'[0-9]{3} ?[0-9]{3}',x.get('text','')))
++    sp.run(['java','-cp','win/dist/*:win/dist','ru.pereliv.flow.AdbCheck',str(mode),shutil.which('adb')],env=dict(os.environ,FLOWLY_PIN=pin),timeout=45,check=True)
++    assert 'tcp:42782' not in adb('forward','--list')
++    print(label,'OK, no port left open')
+diff --git a/flowly-windows/README.txt b/flowly-windows/README.txt
+index 3001c34..a51c57b 100644
+--- a/flowly-windows/README.txt
++++ b/flowly-windows/README.txt
+@@ -1,4 +1,4 @@
+-flowly 2.14.1 для Windows x64
++flowly 2.15 для Windows x64
+ developed by merwleem :P · https://t.me/merwleem
+ 
+ Управление с планшета
+@@ -6,7 +6,7 @@ developed by merwleem :P · https://t.me/merwleem
+ В настройках задайте частоту и разрешение. При одном мониторе используется DXGI с резервным захватом GDI. Реальная частота зависит от компьютера, сети и принимающего устройства.
+ 
+ Установка
+-Запустите flowly-2.14.1-Windows-x64-Setup.exe на Windows 10 или 11 x64. Ярлыки появятся на рабочем столе и в меню «Пуск». Установка выполняется для текущего пользователя. Не запускайте с правами администратора. Удаление доступно через параметры приложений Windows. Установщик не подписан.
++Запустите flowly-2.15-Windows-x64-Setup.exe на Windows 10 или 11 x64. Ярлыки появятся на рабочем столе и в меню «Пуск». Установка выполняется для текущего пользователя. Не запускайте с правами администратора. Удаление доступно через параметры приложений Windows. Установщик не подписан.
+ 
+ Подключение
+ Подключите Windows и Android к одной доверенной сети Wi-Fi. Если Windows запросит сетевой доступ для встроенной Java, разрешите только в частной сети. Для передачи экрана используются TCP и UDP 42781, файлов 42791, доверенных приглашений UDP 42785. Не перенаправляйте эти порты в интернет.
+@@ -17,7 +17,7 @@ developed by merwleem :P · https://t.me/merwleem
+ 
+ Левая кнопка мыши выполняет касание, перетаскивание передаёт свайп. Колесо и стрелки прокручивают, ПКМ и Backspace возвращают назад, Home открывает главный экран телефона. F11 разворачивает окно, Esc возвращает панель. Ввод произвольного текста с физической клавиатуры не поддерживается протоколом 2.1.
+ 
+-Чтобы показать рабочий стол, на телефоне или планшете запросите экран ПК. Можно также создать код на ПК и ввести его на Android. В flowly 2.14.1 выберите «Повтор экрана» для повтора основного дисплея или «Второй монитор» для расширения рабочего стола. Подтвердите выбранный режим на ПК. Звук охватывает весь компьютер. Если разрешить управление, клавиатурные команды и клики действуют на весь ПК. Для остановки нажмите «Отключиться».
++Чтобы показать рабочий стол, на телефоне или планшете запросите экран ПК. Можно также создать код на ПК и ввести его на Android. В flowly 2.15 выберите «Повтор экрана» для повтора основного дисплея или «Второй монитор» для расширения рабочего стола. Подтвердите выбранный режим на ПК. Звук охватывает весь компьютер. Если разрешить управление, клавиатурные команды и клики действуют на весь ПК. Для остановки нажмите «Отключиться».
+ 
+ Второй монитор
+ Нажмите «Установить драйвер второго монитора» в конце установки или «Установить драйвер» в настройках. В комплекте подписанный пакет Virtual Display Driver 26.12.3 x64 от VirtualDrivers. Ссылка есть в настройках flowly и на https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/latest. Установка драйвера требует прав администратора. Оставьте один виртуальный дисплей. В параметрах дисплея Windows выберите «Расширить» и задайте удобное расположение и разрешение. Основным должен остаться физический экран. Перетащите окно на второй монитор или нажмите Win + Shift + стрелку в его сторону.
+diff --git a/flowly-windows/components.txt b/flowly-windows/components.txt
+index 07af9e3..d1cbc40 100644
+--- a/flowly-windows/components.txt
++++ b/flowly-windows/components.txt
+@@ -1,4 +1,4 @@
+-flowly 2.14.1 • merwleem
++flowly 2.15 • merwleem
+ https://github.com/merwleem/flowly
+ Сторонние компоненты сохраняют лицензии своих авторов. В меню доступны тексты лицензий. Документы для отдельных модулей Java находятся в папке runtime/legal.
+ 
+diff --git a/flowly-windows/driver/package.sh b/flowly-windows/driver/package.sh
+index 72500f3..93414be 100644
+--- a/flowly-windows/driver/package.sh
++++ b/flowly-windows/driver/package.sh
+@@ -5,6 +5,10 @@ mkdir -p win/{driver,dist/legal,generated}
+ unzip -oq win/vdd.zip MttVDD.inf MttVDD.dll MttVDD.cat vdd_settings.xml -d win/driver
+ # Add tablet-sized modes to the initial settings only. install.c preserves existing configs.
+ sed -i '/<resolutions>/a\
++        <resolution><width>960</width><height>720</height><refresh_rate>60</refresh_rate></resolution>\
++        <resolution><width>1280</width><height>960</height><refresh_rate>60</refresh_rate></resolution>\
++        <resolution><width>1600</width><height>1200</height><refresh_rate>60</refresh_rate></resolution>\
++        <resolution><width>1600</width><height>900</height><refresh_rate>60</refresh_rate></resolution>\
+         <resolution><width>1280</width><height>720</height><refresh_rate>60</refresh_rate></resolution>\
+         <resolution><width>1280</width><height>800</height><refresh_rate>60</refresh_rate></resolution>\
+         <resolution><width>1600</width><height>1000</height><refresh_rate>60</refresh_rate></resolution>' win/driver/vdd_settings.xml
+diff --git a/flowly-windows/setup.nsi b/flowly-windows/setup.nsi
+index e624d6f..c6823cb 100644
+--- a/flowly-windows/setup.nsi
++++ b/flowly-windows/setup.nsi
+@@ -2,7 +2,7 @@ Unicode true
+ !include "LogicLib.nsh"
+ !include "x64.nsh"
+ Name "flowly"
+-OutFile "..\flowly-2.14.1-Windows-x64-Setup.exe"
++OutFile "..\flowly-2.15-Windows-x64-Setup.exe"
+ RequestExecutionLevel user
+ InstallDir "$LOCALAPPDATA\Programs\Pereliv"
+ SetCompressor /SOLID zlib
+@@ -42,7 +42,7 @@ Delete "$DESKTOP\Перелив.lnk"
+ CreateShortcut "$SMPROGRAMS\flowly.lnk" "$INSTDIR\flowly.exe"
+ CreateShortcut "$DESKTOP\flowly.lnk" "$INSTDIR\flowly.exe"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayName" "flowly"
+-WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.14.1"
++WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.15"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayIcon" "$INSTDIR\flowly.exe"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+ ${If} $0 == 2
+diff --git a/flowly-windows/src/flowly/About.java b/flowly-windows/src/flowly/About.java
+index 0fddc54..dab770d 100644
+--- a/flowly-windows/src/flowly/About.java
++++ b/flowly-windows/src/flowly/About.java
+@@ -15,7 +15,7 @@ final class About {
+         JDialog dialog=new JDialog(app,"О программе",true);
+         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+         JPanel box=App.card(App.surface);dialog.setContentPane(box);
+-        App.add(box,App.label("flowly 2.14.1  ·  Windows x64",25,App.INK),0);
++        App.add(box,App.label("flowly 2.15  ·  Windows x64",25,App.INK),0);
+         App.add(box,App.label("Разработчик — merwleem",15,App.FAINT),6);
+         LinkedHashMap<String,String> pages=new LinkedHashMap<>();
+         pages.put("Обзор и исходники","legal/components.txt");
+diff --git a/flowly-windows/src/flowly/App.java b/flowly-windows/src/flowly/App.java
+index 1e3cd16..c15ace8 100644
+--- a/flowly-windows/src/flowly/App.java
++++ b/flowly-windows/src/flowly/App.java
+@@ -19,7 +19,7 @@ public final class App extends JFrame {
+     static Color BG=new Color(0xf7f5ff),INK=new Color(0x261e3c),FAINT=new Color(0x6a627e),PURPLE=new Color(0x5641bd),SOFT=new Color(0xe9e3ff),LIME=new Color(0xd1f690),WHITE=Color.WHITE,RED=new Color(0xffddd8);
+     final Screen canvas=new Screen(this);
+     final JCheckBox audio=new JCheckBox("Передавать звук компьютера");
+-    final JLabel status=label("В одной сети Wi-Fi",14,FAINT);
++    final JLabel status=label("Выберите способ подключения",14,FAINT);
+     final JTextField pin=new JTextField(),ip=new JTextField();
+     final JPanel root=new JPanel(new BorderLayout()),body=new MotionPane(),bar=row();
+     final JLabel caption=label("",15,INK);
+@@ -220,7 +220,7 @@ public final class App extends JFrame {
+         foot.add(credit,BorderLayout.EAST);root.add(foot,BorderLayout.SOUTH);
+         pin.putClientProperty("JTextField.placeholderText","000 000");pin.setFont(font(28,true));pin.setMargin(new Insets(8,14,8,14));
+         ip.putClientProperty("JTextField.placeholderText","IP устройства · необязательно");ip.setMargin(new Insets(10,14,10,14));
+-        pin.addActionListener(e->join());ip.addActionListener(e->join());
++        usbCode.addActionListener(e->usbConnect());pin.addActionListener(e->join());ip.addActionListener(e->join());
+         audio.setOpaque(false);audio.setFont(font(14,false));
+         styleInputs();setMinimumSize(new Dimension(825,630));setSize(978,728);setLocationRelativeTo(null);
+         audio.setSelected(pref.getBoolean("audio",false));
+@@ -232,8 +232,93 @@ public final class App extends JFrame {
+             if(pref.getBoolean("updates",true)&&job==null&&System.currentTimeMillis()>=nextUpdate)update(false);
+         }).start();
+     }
++    int medium,role,usbEpoch;
++    final JTextField usbCode=new JTextField();
++    boolean usbBusy;
++    void step(int next,int action){
++        medium=next;role=action;status.setText(next==2?"USB · Android Debug Bridge":next==1?"В одной сети":"Выберите способ подключения");home(0);
++    }
++    void browseAdb(){
++        JFileChooser picker=new JFileChooser();
++        picker.setDialogTitle("Выберите adb.exe из Platform-Tools или scrcpy");
++        if(picker.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
++        File exe=picker.getSelectedFile();
++        if(!exe.isFile()||!exe.getName().equalsIgnoreCase("adb.exe")){
++            status.setText("Нужен файл adb.exe");return;
++        }
++        pref.put("adb",exe.getAbsolutePath());home(0);
++    }
++    void usbConnect(){
++        if(job!=null||usbBusy||medium!=2||tab!=0)return;
++        String code=usbCode.getText().replace(" ","");
++        if(!code.matches("[0-9]{6}")){status.setText("Введите шесть цифр с Android");return;}
++        Path path=UsbBridge.find(pref.get("adb",""));
++        if(path==null){status.setText("Укажите adb.exe из Platform-Tools или scrcpy");return;}
++        int epoch=usbEpoch;usbBusy=true;status.setText("Подтвердите отладку по USB на Android…");
++        work(()->{
++            try{
++                var peer=UsbBridge.open(path);
++                SwingUtilities.invokeLater(()->{
++                    if(usbEpoch!=epoch||job!=null){close(peer.socket());return;}
++                    usbBusy=false;
++                    Flow flow=new Flow(this,peer.host(),false,null,code,"",null,null,null);
++                    flow.wired=true;flow.socket=peer.socket();usbCode.setText("");begin(flow);
++                });
++            }catch(Exception e){
++                SwingUtilities.invokeLater(()->{if(usbEpoch==epoch){usbBusy=false;status.setText(e.getMessage());}});
++            }
++        });
++    }
++    void connection(JPanel a,JPanel b){
++        boolean usb=medium==2;
++        String heading=medium==0?"Как подключиться?":usb?"Отладка по USB":role==0?"Что хотите сделать?":role==1?"Запросить экран":"Показать свой экран";
++        add(a,label(heading,25,INK),0);
++        add(a,new Artwork(false),10);
++        if(medium!=0)add(a,button("Назад",surface,INK,()->step(role==0?0:1,0)),12);
++        if(medium==0){
++            add(b,label("Способ подключения",23,INK),6);
++            add(b,button("Беспроводное",PURPLE,onPrimary,()->step(1,0)),22);
++            add(b,label("Устройства в одной сети",15,FAINT),7);
++            add(b,button("Проводное",SOFT,INK,()->step(2,0)),20);
++            add(b,label("Кабель USB и отладка Android",15,FAINT),7);
++        }else if(usb){
++            add(a,audio,10);
++            add(b,label("Подключите Android",23,INK),2);
++            add(b,label("Включите отладку по USB и откройте flowly.",14,FAINT),10);
++            add(b,label("Выберите действие на телефоне или планшете.",14,FAINT),4);
++            var exe=UsbBridge.find(pref.get("adb",""));
++            var pick=button(exe==null?"Выбрать adb.exe":"ADB найден  ·  Изменить",SOFT,INK,this::browseAdb);
++            pick.setToolTipText(exe==null?"Подойдёт adb.exe из папки scrcpy":exe.toString());add(b,pick,14);
++            if(exe==null)add(b,button("Скачать Platform-Tools",SOFT,INK,()->{
++                try{Desktop.getDesktop().browse(URI.create("https://developer.android.com/tools/releases/platform-tools"));}
++                catch(Exception e){status.setText("developer.android.com/tools/releases/platform-tools");}
++            }),6);
++            add(b,label("Код с Android",16,INK),16);
++            usbCode.setFont(font(24,true));usbCode.setMargin(new Insets(10,14,10,14));
++            usbCode.setForeground(pin.getForeground());usbCode.setBackground(pin.getBackground());usbCode.setCaretColor(INK);
++            add(b,usbCode,7);add(b,button("Подключиться по USB",PURPLE,onPrimary,this::usbConnect),12);
++            add(b,label("Подтвердите отладку только для своего ПК.",14,FAINT),8);
++        }else if(role==0){
++            add(b,button("Запросить экран",PURPLE,onPrimary,()->step(1,1)),18);
++            add(b,button("Показать свой экран",SOFT,INK,()->step(1,2)),10);
++            add(b,label("Второй монитор",22,INK),26);
++            add(b,label("Выберите этот режим на планшете.",15,FAINT),8);
++            add(b,button("Менеджер мониторов",SOFT,INK,this::monitorManager),10);
++        }else{
++            if(near!=null)nearby(b,130);
++            if(role==2){
++                add(a,audio,9);
++                add(b,button("Создать код",SOFT,INK,()->offer(false)),16);
++                add(b,label("IP   "+ips(),13,FAINT),8);
++            }else{
++                add(b,label("Код с другого устройства",16,FAINT),12);
++                add(b,pin,8);add(b,ip,7);add(b,button("Подключиться по коду",SOFT,INK,this::join),10);
++            }
++        }
++    }
+     void home(int page){
+-        ((MotionPane)body).enter(page>=tab?1:-1);nearList=null;tab=page;body.removeAll();pin.setText("");
++        usbEpoch++;usbBusy=false;usbCode.setText("");
++        ((MotionPane)body).enter(page>=tab?1:-1);nearList=null;tab=page;if((medium==2&&page==0)||near==null)discover();body.removeAll();pin.setText("");
+         JPanel top=new JPanel(new BorderLayout());top.setOpaque(false);pad(top,14,24);
+         brand=label(" flowly",25,INK);
+         brand.setToolTipText("Показать подсказки");
+@@ -252,20 +337,19 @@ public final class App extends JFrame {
+         boolean files=page==1;
+         JPanel columns=new JPanel(new GridLayout(1,2,16,0));columns.setOpaque(false);pad(columns,4,24);
+         JPanel a=card(SOFT),b=card(surface);columns.add(a);columns.add(b);body.add(columns);
+-        add(a,label(files?"Отправить файл":"Показать экран",27,INK),0);
+-        add(a,label(files?"С компьютера на телефон":"Откройте «flowly» на втором устройстве",15,FAINT),6);
+-        Artwork hero=new Artwork(files);add(a,hero,10);
+-        if(!files)add(a,audio,10);
+-        add(a,button(files?"Выбрать файл":"Создать код",files?PURPLE:surface,files?onPrimary:INK,()->offer(files)),16);
++        if(!files){connection(a,b);refresh();return;}
++        add(a,label("Отправить файл",27,INK),0);
++        add(a,label("С компьютера на телефон",15,FAINT),6);
++        add(a,new Artwork(true),10);
++        add(a,button("Выбрать файл",PURPLE,onPrimary,()->offer(true)),16);
+         JLabel address=label("IP   "+ips(),13,FAINT);
+         address.setToolTipText(address.getText());add(a,address,12);
+-        if(!files&&near!=null)nearby(b,152);
+-        add(b,label(files?"Получить файл":"Подключение по коду",files?27:16,files?INK:FAINT),files?0:15);
++        add(b,label("Получить файл",27,INK),0);
+         add(b,label("Введите шесть цифр со второго устройства",15,FAINT),7);
+         add(b,pin,16);add(b,ip,9);
+-        add(b,button(files?"Получить по коду":"Подключиться по коду",files?LIME:SOFT,INK,this::join),16);
+-        if(files||near==null)add(b,label("Телефон и ПК должны быть в одной сети.",14,FAINT),24);
+-        if(files||near==null)add(b,label(files?"Сохранение в выбранную папку":"Для мыши выберите «Показ и управление»",14,FAINT),5);
++        add(b,button("Получить по коду",LIME,INK,this::join),16);
++        add(b,label("Телефон и ПК должны быть в одной сети.",14,FAINT),24);
++        add(b,label("Сохранение в выбранную папку",14,FAINT),5);
+         refresh();
+     }
+     void refresh(){root.revalidate();root.repaint();}
+@@ -285,7 +369,7 @@ public final class App extends JFrame {
+         JPanel panel=card(SOFT);
+         add(panel,label(f.files?"Передача файла":f.host?"Показ рабочего стола":"Просмотр экрана",30,INK),8);
+         if(f.files){Artwork flight=new Artwork(true);flight.setPreferredSize(new Dimension(300,106));add(panel,flight,6);}
+-        if(f.host&&f.code.length()==32)add(panel,label("Ждём ответ от "+f.ip,19,INK),24);else if(f.host&&f.trusted==null){
++        if(f.wired)add(panel,label("USB  ·  Проверяем код…",20,INK),18);else if(f.host&&f.code.length()==32)add(panel,label("Ждём ответ от "+f.ip,19,INK),24);else if(f.host&&f.trusted==null){
+             add(panel,label(f.code.substring(0,3)+" "+f.code.substring(3),58,INK),34);
+             add(panel,label("Введите этот код на втором устройстве",17,INK),8);
+             add(panel,label("IP компьютера   "+ips(),15,FAINT),14);
+@@ -352,7 +436,12 @@ public final class App extends JFrame {
+         body.removeAll();bar.removeAll();caption.setText(f.extended?"Второй монитор":f.host?"Рабочий стол":"Просмотр");
+         bar.add(caption);
+         if(f.pair!=null){remember.setVisible(true);bar.add(remember);}
+-        if(!f.host){bar.add(mute);bar.add(button("F11",SOFT,INK,this::maximize));}
++        if(!f.host){
++            String[] modes={"Вместить","Заполнить","Растянуть"};
++            var fit=button(modes[canvas.sizing],SOFT,INK,()->{});
++            fit.setToolTipText("Сменить масштаб. Заполнение обрезает края, растяжение меняет пропорции.");
++            fit.addActionListener(e->{canvas.release();canvas.sizing=(canvas.sizing+1)%3;pref.putInt("screenFit",canvas.sizing);fit.setText(modes[canvas.sizing]);canvas.repaint();});
++            bar.add(fit);bar.add(mute);bar.add(button("F11",SOFT,INK,this::maximize));}
+         bar.add(button("Отключиться",RED,INK,this::disconnect));body.add(bar,BorderLayout.NORTH);
+         if(!f.host){body.add(canvas);control(f);canvas.requestFocusInWindow();}
+         else{
+@@ -577,7 +666,7 @@ public final class App extends JFrame {
+             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
+             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
+         }),8);
+-        add(b,label("Обновления · 2.14.1",20,INK),17);
++        add(b,label("Обновления · 2.15",20,INK),17);
+         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
+         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
+         add(b,label("О программе",20,INK),18);
+@@ -588,7 +677,7 @@ public final class App extends JFrame {
+     boolean asking,updating;
+     void discover(){
+         if(near!=null)near.close();near=null;
+-        if(!pref.getBoolean("near",true))return;
++        if((medium==2&&tab==0)||!pref.getBoolean("near",true))return;
+         near=new Near(Net.id(),Net.name,"pc",new Near.Events(){
+             public void changed(){SwingUtilities.invokeLater(()->renderNear());}
+             public void trusted(DatagramPacket packet){
+@@ -596,7 +685,7 @@ public final class App extends JFrame {
+                 if(active!=null&&!active.isClosed())trustedRequest(active,packet);
+             }
+             public void invite(Near.Peer p,String key){SwingUtilities.invokeLater(()->{
+-                if(near==null||job!=null||asking)return;
++                if(near==null||job!=null||asking||(medium==2&&tab==0))return;
+                 if((getExtendedState()&ICONIFIED)!=0)setExtendedState(getExtendedState()&~ICONIFIED);
+                 setVisible(true);toFront();
+                 asking=true;boolean host=key.equals("R");
+@@ -659,6 +748,7 @@ public final class App extends JFrame {
+                 if(tab==2)continue;
+                 JButton entry=button(known.name()+"  ·  Без кода",SOFT,INK,()->{
+                     if(!Files.exists(known.file())){renderNear();return;}
++                    if(tab==0&&role!=0){begin(new Flow(this,role==2,false,null,"","",known,null,null));return;}
+                     int choice=JOptionPane.showOptionDialog(this,deviceLabel(known.name()+"   ·   "+p.ip,known.kind()),
+                         "Доверенное устройство",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,
+                         new String[]{"Показать мой экран","Запросить экран","Отмена"},null);
+@@ -670,7 +760,7 @@ public final class App extends JFrame {
+             }
+             pref.put("kind."+p.name,p.kind);
+             JButton item=button(p.name,SOFT,INK,()->{
+-                int action=JOptionPane.showOptionDialog(this,deviceLabel(p.name+"   ·   "+p.ip,p.kind),"Подключение",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Показать мой экран","Запросить экран","Отмена"},null);
++                int action=tab==0&&role!=0?(role==2?0:1):JOptionPane.showOptionDialog(this,deviceLabel(p.name+"   ·   "+p.ip,p.kind),"Подключение",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Показать мой экран","Запросить экран","Отмена"},null);
+                 if(action==0)direct(p,true,"");else if(action==1&&near!=null){near.request(p.ip,()->SwingUtilities.invokeLater(()->{if(job==null)status.setText("Нет ответа. Проверьте видимость устройства или введите код.");}));status.setText("Запрос отправлен");}
+             });
+             item.setIcon(deviceLabel("",p.kind).getIcon());item.setIconTextGap(10);item.setHorizontalAlignment(SwingConstants.LEFT);item.setToolTipText(p.ip);
+diff --git a/flowly-windows/src/flowly/DisplayTarget.java b/flowly-windows/src/flowly/DisplayTarget.java
+index 8122fa0..56be259 100644
+--- a/flowly-windows/src/flowly/DisplayTarget.java
++++ b/flowly-windows/src/flowly/DisplayTarget.java
+@@ -245,7 +245,7 @@ final class DisplayTarget implements AutoCloseable {
+         if(edge==null||choices.size()!=1)throw new IOException(ENABLE);
+         Output choice=choices.get(0);
+         Rectangle target=choice.bounds;
+-        boolean optimize=App.pref.getBoolean("detachVdd",true)&&width>0&&height>0;
++        boolean optimize=width>0&&height>0;
+         int hz=0;
+         int preferred=App.monitorFPS()>60?240:App.monitorFPS()==60?144:60;
+         if(!choice.attached||optimize){
+@@ -258,8 +258,14 @@ final class DisplayTarget implements AutoCloseable {
+                     if(candidate.width<800||candidate.width>1920||candidate.height<480||candidate.height>1200)continue;
+                     int rate=b.dm.getInt(184);
+                     if(rate<60||b.dm.getInt(168)!=32)continue;
+-                    if(choice.attached&&(candidate.width>target.width||candidate.height>target.height||((target.x<0||target.y<0)&&(candidate.width!=target.width||candidate.height!=target.height))))continue;
+-                    double score=Math.abs(Math.log((double)candidate.width*height/(candidate.height*(double)width)))*3+
++                    if(choice.attached){
++                        Rectangle proposed=new Rectangle(target.x,target.y,candidate.width,candidate.height);
++                        boolean blocked=false;
++                        for(Rectangle other:desktop)if(other!=choice.bounds&&other.intersects(proposed)){blocked=true;break;}
++                        if(blocked)continue;
++                    }
++                    double aspect=Math.abs(Math.log((double)candidate.width*height/(candidate.height*(double)width)));
++                    double score=(aspect<.01?0:2)+aspect*5+
+                             Math.abs(Math.log(candidate.width/(double)Math.min(width,cap)))+(rate==preferred?0:rate>=144?.008:rate==120?.01:rate==60?.05:.1);
+                     if(score<best){best=score;r=candidate;hz=rate;}
+                 }
+diff --git a/flowly-windows/src/flowly/Flow.java b/flowly-windows/src/flowly/Flow.java
+index 1624242..9f893eb 100644
+--- a/flowly-windows/src/flowly/Flow.java
++++ b/flowly-windows/src/flowly/Flow.java
+@@ -21,6 +21,7 @@ final class Flow {
+     final byte[] nonce;
+     final InetSocketAddress incoming;
+     volatile Socket socket;
++    boolean wired;
+     volatile ServerSocket server;
+     volatile DatagramSocket udp;
+     volatile Link link;
+@@ -76,7 +77,10 @@ final class Flow {
+     void start(){
+         work(()->{
+             try{
+-                if(host)serve();else connect();
++                if(wired){
++                    check(socket!=null&&socket.getInetAddress().isLoopbackAddress());
++                    hello(new Link(socket,host?identity():null,code));
++                }else if(host)serve();else connect();
+                 check(!closed);close(udp);close(server);
+                 link.tls.setSoTimeout(150000);
+                 if(files){transfer();stop("Файл передан");return;}
+@@ -137,7 +141,7 @@ final class Flow {
+                     link.tls.setSoTimeout(25000);
+                     media.receive();
+                 }
+-            }catch(Exception e){if(!closed)stop(link==null?(code.length()==32?"Нет связи. Обновите оба устройства до 2.6 и повторите приглашение.":"Нет подключения. Проверьте код, сеть и брандмауэр."):"Передача прервана. Проверьте соединение и формат медиа.");}
++            }catch(Exception e){if(!closed)stop(wired&&link==null?"Проверьте код USB и повторите подключение.":link==null?(code.length()==32?"Нет связи. Обновите оба устройства до 2.6 и повторите приглашение.":"Нет подключения. Проверьте код, сеть и брандмауэр."):"Передача прервана. Проверьте соединение и формат медиа.");}
+             finally{
+                 close(server);close(udp);close(socket);if(process!=null)process.destroyForcibly();
+                 if(display!=null)display.close();
+diff --git a/flowly-windows/src/flowly/Net.java b/flowly-windows/src/flowly/Net.java
+index a54b9fd..6448d3c 100644
+--- a/flowly-windows/src/flowly/Net.java
++++ b/flowly-windows/src/flowly/Net.java
+@@ -113,7 +113,7 @@ final class Net {
+         Map<String,String> ids=new HashMap<>();
+         for(Device d:saved)ids.put(d.encoded(),d.id);
+         String chosen=link.screenKey(host,id(),ids,trusted==null?"":trusted.encoded());
+-        if(trusted!=null&&!link.identities)return null;
++        if(link.tls.getInetAddress().isLoopbackAddress()||(trusted!=null&&!link.identities))return null;
+         String address=link.tls.getInetAddress().getHostAddress();
+         Device existing=null;
+         for(Device d:saved)if(d.encoded().equals(chosen)){existing=d;break;}
+diff --git a/flowly-windows/src/flowly/Release.java b/flowly-windows/src/flowly/Release.java
+index 279bdb6..ed76ea9 100644
+--- a/flowly-windows/src/flowly/Release.java
++++ b/flowly-windows/src/flowly/Release.java
+@@ -14,7 +14,7 @@ final class Release {
+             URL u=new URL(url);String host=u.getHost();
+             if(!u.getProtocol().equals("https")||!(host.equals("github.com")||host.equals("api.github.com")||host.endsWith(".githubusercontent.com")))throw new IOException();
+             HttpURLConnection c=(HttpURLConnection)u.openConnection();
+-            c.setRequestProperty("User-Agent","flowly/2.14.1");c.setInstanceFollowRedirects(false);
++            c.setRequestProperty("User-Agent","flowly/2.15");c.setInstanceFollowRedirects(false);
+             c.setUseCaches(false);c.setConnectTimeout(10000);c.setReadTimeout(25000);
+             int code=c.getResponseCode();
+             if(code==200)return c.getInputStream();
+@@ -62,7 +62,7 @@ final class Release {
+         return n;
+     }
+     static Release parse(String json,boolean pc)throws IOException{
+-        long best=number("2.14.1");Release found=null;
++        long best=number("2.15");Release found=null;
+         Pattern preview=Pattern.compile("\"(?:draft|prerelease)\"\\s*:\\s*true");
+         Pattern assets=Pattern.compile("\"assets\"\\s*:\\s*\\[");
+         for(String item:objects(json)){
+diff --git a/flowly-windows/src/flowly/Screen.java b/flowly-windows/src/flowly/Screen.java
+index dfc7f86..f598ea5 100644
+--- a/flowly-windows/src/flowly/Screen.java
++++ b/flowly-windows/src/flowly/Screen.java
+@@ -10,6 +10,7 @@ final class Screen extends JPanel {
+     volatile BufferedImage frame;
+     boolean held;
+     float x,y;
++    int sizing=App.pref.getInt("screenFit",0);
+     long last;
+     final Timer refresh=new Timer(110,e->move());
+     void present(Flow f,BufferedImage image){
+@@ -18,8 +19,8 @@ final class Screen extends JPanel {
+     }
+     Rectangle area(){
+         BufferedImage im=frame;if(im==null)return new Rectangle();
+-        double scale=Math.min(getWidth()/(double)im.getWidth(),getHeight()/(double)im.getHeight());
+-        int w=(int)(scale*im.getWidth()),h=(int)(scale*im.getHeight());
++        int[] sz=ScreenFit.size(getWidth(),getHeight(),im.getWidth(),im.getHeight(),sizing);
++        int w=sz[0],h=sz[1];
+         return new Rectangle((getWidth()-w)/2,(getHeight()-h)/2,w,h);
+     }
+     protected void paintComponent(Graphics g){
+diff --git a/flowly-windows/src/flowly/ScreenFit.java b/flowly-windows/src/flowly/ScreenFit.java
+new file mode 100644
+index 0000000..610687c
+--- /dev/null
++++ b/flowly-windows/src/flowly/ScreenFit.java
+@@ -0,0 +1,14 @@
++package ru.pereliv.flow;
++
++final class ScreenFit {
++    static int[] size(int width,int height,int videoWidth,int videoHeight,int mode){
++        if(mode==2)return new int[]{width,height};
++        double x=(double)width/videoWidth,y=(double)height/videoHeight;
++        double scale=mode==1?Math.max(x,y):Math.min(x,y);
++        return new int[]{Math.max(1,(int)Math.round(videoWidth*scale)),Math.max(1,(int)Math.round(videoHeight*scale))};
++    }
++    static int[] monitor(int w,int h,int mode){
++        int longSide=Math.max(w,h);
++        return new int[]{longSide,mode==1?Math.round(longSide*9f/16):mode==2?Math.round(longSide*3f/4):Math.min(w,h)};
++    }
++}
+diff --git a/flowly-windows/src/flowly/Setup.java b/flowly-windows/src/flowly/Setup.java
+index 44498cd..39b4a51 100644
+--- a/flowly-windows/src/flowly/Setup.java
++++ b/flowly-windows/src/flowly/Setup.java
+@@ -9,7 +9,7 @@ import java.util.ArrayList;
+ import static ru.pereliv.flow.App.*;
+ 
+ public final class Setup {
+-    final JFrame window=new JFrame("flowly  ·  2.14.1");
++    final JFrame window=new JFrame("flowly  ·  2.15");
+     final JPanel root=new JPanel(new BorderLayout(0,12));
+     final Path dest;
+     final boolean uninstall;
+@@ -27,7 +27,7 @@ public final class Setup {
+         root.removeAll();busy=step==1;
+         MotionPane pane=new MotionPane();pane.setOpaque(false);root.add(pane);
+         JPanel box=card(surface);pane.add(box);
+-        JLabel brand=label("  flowly    /    2.14.1",16,INK);
++        JLabel brand=label("  flowly    /    2.15",16,INK);
+         brand.setIcon(bunnyIcon(36));App.add(box,brand,0);
+         JPanel art=card(SOFT);pad(art,0,0);
+         Artwork picture=new Artwork(step==1);
+diff --git a/flowly-windows/src/flowly/UsbBridge.java b/flowly-windows/src/flowly/UsbBridge.java
+new file mode 100644
+index 0000000..a17e83e
+--- /dev/null
++++ b/flowly-windows/src/flowly/UsbBridge.java
+@@ -0,0 +1,73 @@
++package ru.pereliv.flow;
++
++import java.io.*;
++import java.net.*;
++import java.nio.file.*;
++import java.nio.charset.StandardCharsets;
++import java.util.*;
++import java.util.concurrent.TimeUnit;
++
++/** Only the USB transport (-d). Never run shell commands on Android or change ADB settings. */
++final class UsbBridge {
++    record Peer(Socket socket,boolean host){}
++    static Path find(String selected){
++        var paths=new ArrayList<Path>();
++        if(!selected.isBlank())paths.add(Path.of(selected));
++        for(String env:List.of("ANDROID_HOME","ANDROID_SDK_ROOT")){
++            String sdk=System.getenv(env);
++            if(sdk!=null)paths.add(Path.of(sdk,"platform-tools","adb.exe"));
++        }
++        String local=System.getenv("LOCALAPPDATA");
++        if(local!=null)paths.add(Path.of(local,"Android","Sdk","platform-tools","adb.exe"));
++        for(String entry:System.getenv().getOrDefault("PATH","").split(File.pathSeparator)){
++            try{
++                Path dir=Path.of(entry.replace("\"",""));
++                if(dir.isAbsolute())paths.add(dir.resolve("adb.exe"));
++            }catch(InvalidPathException ignored){}
++        }
++        for(Path path:paths)if(path.isAbsolute()&&path.getFileName().toString().equalsIgnoreCase("adb.exe")&&Files.isRegularFile(path))return path;
++        return null;
++    }
++    static String run(Path exe,String... args)throws IOException{
++        var cmd=new ArrayList<String>();cmd.add(exe.toString());cmd.addAll(List.of(args));
++        Process process=new ProcessBuilder(cmd).redirectErrorStream(true).start();
++        try{
++            if(!process.waitFor(12,TimeUnit.SECONDS))throw new IOException("ADB не отвечает. Проверьте отладку по USB.");
++            String out=new String(process.getInputStream().readNBytes(4096),StandardCharsets.UTF_8).trim();
++            if(process.exitValue()!=0){
++                if(out.contains("unauthorized"))throw new IOException("Разрешите отладку на Android и повторите подключение.");
++                if(out.contains("more than one"))throw new IOException("Оставьте подключённым одно устройство USB.");
++                throw new IOException("ADB не видит устройство. Проверьте кабель, отладку и драйвер USB.");
++            }
++            return out.substring(out.lastIndexOf('\n')+1).trim();
++        }catch(InterruptedException ex){Thread.currentThread().interrupt();throw new IOException("Подключение отменено",ex);}
++        finally{process.destroyForcibly();}
++    }
++    static Peer open(Path exe)throws IOException{
++        if(!run(exe,"-d","get-state").equals("device"))throw new IOException("Подтвердите отладку на Android.");
++        return forward(exe,"-d");
++    }
++    static Peer forward(Path exe,String selector)throws IOException{
++        String raw=run(exe,selector,"forward","tcp:0","tcp:42782");
++        if(!raw.matches("[0-9]{1,5}"))throw new IOException("Обновите Platform-Tools.");
++        try{return acceptRole(Integer.parseInt(raw));}
++        finally{
++            try{run(exe,selector,"forward","--remove","tcp:"+raw);}
++            catch(IOException ignored){/* ADB also releases the mapping when the cable is removed. */}
++        }
++    }
++    static Peer acceptRole(int port)throws IOException{
++        Socket s=new Socket();
++        try{
++            s.connect(new InetSocketAddress("127.0.0.1",port),3000);
++            s.setSoTimeout(5000);
++            var in=new DataInputStream(s.getInputStream());
++            if(in.readInt()!=0x46555331)throw new IOException();
++            int role=in.readUnsignedByte();
++            if(role!=1&&role!=2)throw new IOException();
++            return new Peer(s,role==2);
++        }catch(IOException e){
++            s.close();throw new IOException("На Android нажмите «Подключиться по USB» и оставьте код открытым.",e);
++        }
++    }
++}
+diff --git a/flowly-windows/src/flowly/Welcome.java b/flowly-windows/src/flowly/Welcome.java
+index 3edcdce..0767db0 100644
+--- a/flowly-windows/src/flowly/Welcome.java
++++ b/flowly-windows/src/flowly/Welcome.java
+@@ -6,7 +6,7 @@ import java.awt.event.*;
+ import static ru.pereliv.flow.App.*;
+ 
+ final class Welcome extends JComponent {
+-    static final String VERSION="2.14.1";
++    static final String VERSION="2.15";
+     final App app;
+     final JLabel target;
+     long start;
+@@ -30,7 +30,7 @@ final class Welcome extends JComponent {
+     void finish(){
+         clock.stop();setVisible(false);target.setVisible(true);
+         SwingUtilities.invokeLater(()->{
+-            if(app.isShowing()&&app.job==null&&!VERSION.equals(pref.get("bunnyTour","")))guide(app);
++
+             if(pref.getBoolean("updates",true)&&app.job==null)app.update(false);
+         });
+     }
+@@ -56,7 +56,7 @@ final class Welcome extends JComponent {
+         };
+         host.setPreferredSize(new Dimension(384,120));box.add(host,BorderLayout.NORTH);
+         String[] names={"Привет! Я зайчик flowly","Покажем экран?","Передай файл по Wi-Fi"};
+-        String[] tips={"Открой flowly на обоих устройствах и подключи их к одной сети Wi-Fi. Выбери второе устройство в списке рядом.",
++        String[] tips={"Выбери Wi-Fi или кабель. Для USB включи отладку на Android и укажи adb.exe из Platform-Tools или scrcpy на ПК.",
+             "Нажми «Создать код» и введи его на втором устройстве. Разрешай управление только тем, кому доверяешь.",
+             "Открой «Файлы», выбери документ или фото и передай код получателю. Нажми на зайчика в шапке, чтобы снова открыть эти подсказки."};
+         JLabel title=label("",22,INK);
+diff --git a/flowly-windows/tests/AdbCheck.java b/flowly-windows/tests/AdbCheck.java
+new file mode 100644
+index 0000000..c78284b
+--- /dev/null
++++ b/flowly-windows/tests/AdbCheck.java
+@@ -0,0 +1,46 @@
++package ru.pereliv.flow;
++
++import java.io.*;
++import java.util.*;
++import java.awt.image.BufferedImage;
++import java.nio.file.*;
++import javax.imageio.ImageIO;
++
++// Android emulator only. The production selector is -d (physical USB), the test uses -e.
++public class AdbCheck {
++    public static void main(String[] args)throws Exception{
++        int wanted=Integer.parseInt(args[0]);
++        var peer=UsbBridge.forward(Path.of(args[1]),"-e");
++        boolean host=peer.host();
++        if(host!=(wanted!=1))throw new AssertionError("Unexpected USB role");
++        try(var socket=peer.socket();var link=new Link(socket,host?Net.identity():null,System.getenv("FLOWLY_PIN"))){
++            link.names("\u200bWindowsTest");
++            link.screenKey(host,"33333333333333333333333333333333",Map.of(),"");
++            link.tls.setSoTimeout(15000);
++            if(!host){
++                if(link.in.readUnsignedByte()!=Link.WAIT)throw new AssertionError("Android did not wait for consent");
++                System.out.println("Android sender connected over ADB, waiting for consent");return;
++            }
++            link.signal(Link.WAIT);
++            int mode=link.in.readUnsignedByte();
++            if(mode!=(wanted==2?Link.MIRROR:Link.EXTEND))throw new AssertionError("Wrong screen mode "+mode);
++            int w=link.in.readInt(),h=link.in.readInt();link.in.readBoolean();
++            System.out.println("ADB desktop mode "+mode+" requested "+w+"x"+h);
++            int height=wanted==2?360:480;
++            link.desktopStart(640,height);
++            var im=new BufferedImage(640,height,BufferedImage.TYPE_INT_RGB);
++            var g=im.createGraphics();g.setColor(java.awt.Color.MAGENTA);g.fillRect(0,0,640,height);g.dispose();
++            var bytes=new ByteArrayOutputStream();ImageIO.write(im,"jpg",bytes);
++            for(int i=0;i<60;i++){
++                link.still(bytes.toByteArray());
++                Thread.sleep(100);
++                while(link.in.available()>0){
++                    int t=link.in.readUnsignedByte();
++                    if(t==Link.PAINTED){System.out.println("Android painted the USB frame");return;}
++                    if(t==Link.PING)link.signal(Link.PING);
++                }
++            }
++            throw new AssertionError("No visible frame");
++        }
++    }
++}
+diff --git a/flowly-windows/tests/ReleaseCheck.java b/flowly-windows/tests/ReleaseCheck.java
+index 1f28de3..15d613a 100644
+--- a/flowly-windows/tests/ReleaseCheck.java
++++ b/flowly-windows/tests/ReleaseCheck.java
+@@ -6,12 +6,12 @@ public class ReleaseCheck {
+     }
+     public static void main(String[] args)throws Exception{
+         String exe="-Windows-x64-Setup.exe";
+-        String json="["+item("2.15","-stable.apk",false)+","+item("3.0","-stable.apk",true)+","+item("2.15.2",exe,false)+","+item("2.15.1",exe,false)+"]";
+-        if(!"2.15.2".equals(Release.parse(json,true).version)||!"2.15".equals(Release.parse(json,false).version))throw new AssertionError();
++        String json="["+item("2.16","-stable.apk",false)+","+item("3.0","-stable.apk",true)+","+item("2.16.2",exe,false)+","+item("2.16.1",exe,false)+"]";
++        if(!"2.16.2".equals(Release.parse(json,true).version)||!"2.16".equals(Release.parse(json,false).version))throw new AssertionError();
+         if(Release.parse(item("2.13","-stable.apk",false),false)!=null)throw new AssertionError();
+         if(Release.parse(item("2.16","-unsigned.apk",false),false)!=null)throw new AssertionError();
+-        if(Release.parse(item("2.15",".apk",false),false)!=null)throw new AssertionError("Wrong Android package");
+-        if(Release.parse(item("2.14.1","-stable.apk",false),false)!=null)throw new AssertionError("Same version");
++        if(Release.parse(item("2.16",".apk",false),false)!=null)throw new AssertionError("Wrong Android package");
++        if(Release.parse(item("2.15","-stable.apk",false),false)!=null)throw new AssertionError("Same version");
+         System.out.println("Release selection OK");
+     }
+ }
+diff --git a/flowly-windows/tests/ServerCheck.java b/flowly-windows/tests/ServerCheck.java
+index 31bff1f..35f90a6 100644
+--- a/flowly-windows/tests/ServerCheck.java
++++ b/flowly-windows/tests/ServerCheck.java
+@@ -38,7 +38,7 @@ public class ServerCheck {
+   if(GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length!=1)throw new AssertionError("Not primary only");
+   InetAddress local=Net.adapters().stream().map(InterfaceAddress::getAddress).findFirst().orElseThrow();
+   SwingUtilities.invokeAndWait(()->{
+-   App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",true);App.pref.put("vddOutput","obsolete-device");App.pref.put("bunnyTour","2.14.1");App.pref.putBoolean("near",false);
++   App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",true);App.pref.put("vddOutput","obsolete-device");App.pref.put("bunnyTour","2.15");App.pref.putBoolean("near",false);
+    App.appearance();app=new App();app.audio.setSelected(false);
+    f=new Flow(app,true,false,null,"","",null,null,null);app.begin(f);
+    new javax.swing.Timer(160,e->{
+@@ -59,11 +59,12 @@ public class ServerCheck {
+    panel.dispose();
+   });
+   System.out.println("Primary-only confirmed, requesting automatic Extend");
+-  try(DisplayTarget again=DisplayTarget.open(1600,1000)){
++  try(DisplayTarget again=DisplayTarget.open(1600,1200)){
+    if(!again.valid())throw new AssertionError("Reconnect failed");
+    Thread.sleep(800);
+    if(GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length!=2||again.area.contains(0,0))throw new AssertionError("Windows did not extend");
+    System.out.println("Reconnect OK "+again.area);
++   if(again.area.width*3!=again.area.height*4)throw new AssertionError("Expected 4:3 "+again.area);
+    var m=new com.sun.jna.Memory(220);m.clear();m.setShort(68,(short)220);m.setInt(72,0x20);
+    m.setInt(76,-again.area.width);m.setInt(80,0);
+    var win=com.sun.jna.Native.load("user32",DisplayTarget.Displays.class);
+diff --git a/flowly-windows/tests/TabletCheck.java b/flowly-windows/tests/TabletCheck.java
+index 8e2fec7..f26d5fb 100644
+--- a/flowly-windows/tests/TabletCheck.java
++++ b/flowly-windows/tests/TabletCheck.java
+@@ -4,6 +4,7 @@ public class TabletCheck {
+  public static volatile double measured;
+  static void check(byte[] data,String format)throws Exception{
+   var im=ImageIO.read(new ByteArrayInputStream(data));if(im==null)throw new AssertionError("Empty frame");
++  if(Math.abs(im.getWidth()*9-im.getHeight()*16)>32)throw new AssertionError("Expected 16:9");
+   var c=new java.awt.Color(im.getRGB(im.getWidth()/4,im.getHeight()/4));
+   if(c.getRed()<220||c.getGreen()>30||c.getBlue()<220)throw new AssertionError(format+" missing marker "+c);
+   int white=0,black=0;
+@@ -21,7 +22,7 @@ public class TabletCheck {
+    pc.tls.setSoTimeout(15000);pc.names("\u200cTabletTest");assert pc.adaptive&&pc.peerType.equals("pc");
+    pc.screenKey(false,"22222222222222222222222222222222",Map.of(),"");var in=pc.in;
+    if(in.readUnsignedByte()!=Link.WAIT)throw new IOException();
+-   pc.out.writeByte(Link.EXTEND);pc.out.writeInt(1600);pc.out.writeInt(1000);pc.out.writeBoolean(false);pc.out.flush();
++   pc.out.writeByte(Link.EXTEND);pc.out.writeInt(1920);pc.out.writeInt(1080);pc.out.writeBoolean(false);pc.out.flush();
+    System.out.println("Authenticated, requested EXTEND");
+    int frames=0;long measure=0;boolean avc=false,requested=false;long start=System.nanoTime();
+    while(System.nanoTime()-start<25000000000L){
