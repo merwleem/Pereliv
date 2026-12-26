@@ -1,0 +1,955 @@
+diff --git a/flowly-android/AndroidManifest.xml b/flowly-android/AndroidManifest.xml
+index f18e394..e702e6a 100644
+--- a/flowly-android/AndroidManifest.xml
++++ b/flowly-android/AndroidManifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    package="ru.merwleem.flowly" android:versionCode="28" android:versionName="2.12">
++    package="ru.merwleem.flowly" android:versionCode="29" android:versionName="2.13">
+     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+     <uses-permission android:name="android.permission.INTERNET"/>
+     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+diff --git a/flowly-android/README.md b/flowly-android/README.md
+index 6b01845..4df9c40 100644
+--- a/flowly-android/README.md
++++ b/flowly-android/README.md
+@@ -122,7 +122,7 @@ bash tests/pair.sh
+ bash tests/colors.sh
+ ```
+ 
+-Без переменных подписи создаётся только out/flowly-2.12-unsigned.apk. Для официального APK укажите абсолютные пути KEYSTORE и KS_PASS_FILE к постоянному PKCS12 и файлу с паролем. Псевдоним ключа — flowly. Запустите bash build.sh или отдельно bash sign.sh. Для подписи требуется исходный сертификат из android.sha256. Скрипт не генерирует запасной ключ. Храните резервные копии вне репозитория и отдельно друг от друга. Для собственной независимой сборки используйте свои ключ и идентификатор приложения.
++Без переменных подписи создаётся только out/flowly-2.13-unsigned.apk. Для официального APK укажите абсолютные пути KEYSTORE и KS_PASS_FILE к постоянному PKCS12 и файлу с паролем. Псевдоним ключа — flowly. Запустите bash build.sh или отдельно bash sign.sh. Для подписи требуется исходный сертификат из android.sha256. Скрипт не генерирует запасной ключ. Храните резервные копии вне репозитория и отдельно друг от друга. Для собственной независимой сборки используйте свои ключ и идентификатор приложения.
+ 
+ Тест tests/pair.sh проверяет в локальном соединении имена, коды, передачу блока видео и звука, служебные сообщения управления, формат и координаты жестов, расчёт частоты кадров и остановку счётчика при простое. Отдельно проверяется порядок 60 синтетических видеопакетов с метками времени и 50 блоков стереозвука. Этот тест работает на компьютере и не измеряет скорость кодировщика устройства. Тест tests/colors.sh проверяет контраст девяти пар цветов на 1440 светлых и тёмных палитрах Material. Чтобы проверить обмен пакетами обнаружения, откройте на тестовом эмуляторе экран кода, убедитесь, что выбран нужный ANDROID_SERIAL, и выполните bash tests/discovery.sh. Для этого нужны Android SDK Platform Tools.
+ 
+diff --git a/flowly-android/build.sh b/flowly-android/build.sh
+index 32cb69f..4b868dc 100644
+--- a/flowly-android/build.sh
++++ b/flowly-android/build.sh
+@@ -31,9 +31,9 @@ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target
+ java -Xmx1700m -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 26 --lib "$API" --pg-conf proguard.pro --output "$WORK/dex" "$WORK/code.jar" "$ZX" "$BC" "$WORK/colors.jar"
+ (cd "$WORK/dex" && zip -q "$WORK/app.apk" classes*.dex)
+ "$BT/zipalign" -f -p 4 "$WORK/app.apk" "$WORK/aligned.apk"
+-cp "$WORK/aligned.apk" "$B/flowly-2.12-unsigned.apk"
++cp "$WORK/aligned.apk" "$B/flowly-2.13-unsigned.apk"
+ if [[ -n "${KEYSTORE:-}" ]]; then
+-    bash sign.sh "$B/flowly-2.12-unsigned.apk" "$B/flowly-2.12.apk"
++    bash sign.sh "$B/flowly-2.13-unsigned.apk" "$B/flowly-2.13.apk"
+ else
+     echo "Unsigned APK in $B. Supply the original KEYSTORE to sign the release."
+ fi
+diff --git a/flowly-android/sign-local.cmd b/flowly-android/sign-local.cmd
+new file mode 100644
+index 0000000..ec46125
+--- /dev/null
++++ b/flowly-android/sign-local.cmd
+@@ -0,0 +1,22 @@
++@echo off
++setlocal
++cd /d "%~dp0"
++if not defined ANDROID_HOME set "ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk"
++set "TOOL=%ANDROID_HOME%\build-tools\35.0.0\apksigner.bat"
++if not exist "%TOOL%" (echo Install Android SDK Build Tools 35.0.0 first. & pause & exit /b 1)
++if "%~1"=="" (echo Drag the original flowly keystore onto this script. & pause & exit /b 1)
++if not exist "flowly-2.13-unsigned.apk" (echo Missing unsigned APK. & pause & exit /b 1)
++call "%TOOL%" sign --ks "%~f1" --ks-key-alias flowly --v4-signing-enabled false --out "flowly-2.13-check.apk" "flowly-2.13-unsigned.apk"
++if errorlevel 1 goto failed
++call "%TOOL%" verify --print-certs "flowly-2.13-check.apk" > "flowly-2.13-cert.txt"
++if errorlevel 1 goto failed
++findstr /i /c:"certificate SHA-256 digest: c9c31f2a4be552936eeac3f56b5c8873020452e53e2567fdf5766fddd1779767" "flowly-2.13-cert.txt" >nul
++if errorlevel 1 goto failed
++move /y "flowly-2.13-check.apk" "flowly-2.13.apk"
++echo Signed and verified flowly-2.13.apk
++pause
++exit /b 0
++:failed
++echo Signing failed or wrong certificate.
++pause
++exit /b 1
+diff --git a/flowly-android/sign.sh b/flowly-android/sign.sh
+index 6a6e063..2c9246e 100644
+--- a/flowly-android/sign.sh
++++ b/flowly-android/sign.sh
+@@ -2,8 +2,8 @@
+ # Sign locally with the existing key. This script never generates a replacement.
+ set -euo pipefail
+ root=$(cd "$(dirname "$0")" && pwd)
+-infile="${1:-$root/out/flowly-2.12-unsigned.apk}"
+-outfile="${2:-$root/out/flowly-2.12.apk}"
++infile="${1:-$root/out/flowly-2.13-unsigned.apk}"
++outfile="${2:-$root/out/flowly-2.13.apk}"
+ : "${KEYSTORE:?Provide the original release keystore}" "${KS_PASS_FILE:?Provide the password file}"
+ fingerprint=$(keytool -exportcert -alias flowly -keystore "$KEYSTORE" -storepass:file "$KS_PASS_FILE" | sha256sum | cut -d' ' -f1)
+ if [[ "$fingerprint" != "$(cat "$root/android.sha256")" ]]; then
+diff --git a/flowly-android/src/flowly/MainActivity.java b/flowly-android/src/flowly/MainActivity.java
+index fbbc177..dc8f968 100644
+--- a/flowly-android/src/flowly/MainActivity.java
++++ b/flowly-android/src/flowly/MainActivity.java
+@@ -469,7 +469,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+     private void tourStep(int i){
+         String[] titles={"Привет! Я зайчик flowly","Покажем экран?","А ещё можно отправлять файлы"};
+         String[] tips={"Открой flowly на обоих устройствах и подключи их к одной сети Wi-Fi. Выбери второе устройство в списке рядом.",
+-            "Нажми «Показать экран». На втором устройстве выбери «Смотреть экран» и введи код. Управление разрешай только тем, кому доверяешь.",
++            "Выбери устройство в одной сети или нажми «Создать код». На втором устройстве выбери «Ввести код». Управление разрешай только тем, кому доверяешь.",
+             "Открой «Файлы», выбери фото или документ и передай код получателю. Чтобы снова увидеть подсказки, нажми на зайчика вверху."};
+         tour=sheet("Знакомство  ·  "+(i+1)+" из 3","",(dlg,col)->{
+             Bunny guide=new Bunny(true);
+@@ -1022,13 +1022,11 @@ public final class MainActivity extends Activity implements Session.Ui {
+         SpannableString h=new SpannableString(main);
+         h.setSpan(new ForegroundColorSpan(primary),11,main.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+         TextView head=text(h,wide?50:39,ink,800);head.setLineSpacing(-d(2),1f);add(left,head,wide?24:14);
+-        if(wide)add(right,text("Что делаем?",26,ink,650),0);
+-        add(right,role(true),wide?20:16);add(right,role(false),5);
+-        LinearLayout hint=row();hint.setGravity(Gravity.CENTER);pad(hint,4,8);
+-        icon(hint,Art.WIFI,muted,20);space(hint,8);
+-        hint.addView(center("Одна сеть Wi-Fi или точка доступа",14,muted,450));
+-        add(right,hint,7);nearPanel(right);
++        nearPanel(right);
+         add(right,option(Art.TV,"Доверенные устройства",Standby.running!=null?"Ожидание включено":"Быстрый показ без повторного кода",true,true,()->go(DEVICES)),12);
++        section(right,"Подключение по коду",18);
++        add(right,button("Создать код",Art.CAST,soft,ink,this::send),6);
++        add(right,button("Ввести код",Art.KEYS,soft,ink,this::entry),5);
+     }
+     private void go(int where){
+         page=where;redraw();
+@@ -1345,7 +1343,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+     }
+     void nearPanel(LinearLayout col){
+         if(!prefs.getBoolean("near",true))return;
+-        section(col,"Устройства рядом",14);nearbyList=column();add(col,nearbyList,4);renderNear();
++        section(col,"Устройства в одной сети",10);nearbyList=column();add(col,nearbyList,4);renderNear();
+     }
+     void renderNear(){
+         if(nearbyList==null||near==null||Session.active!=null||(page!=HOME&&page!=DEVICES))return;
+@@ -1367,7 +1365,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+             }
+             add(nearbyList,option(deviceIcon(p.kind),p.name,p.ip,true,true,()->sheet(p.name,p.ip,(dlg,col)->{
+                 add(col,button("Показать мой экран",Art.CAST,primary,onPrimary,()->{dlg.dismiss();connectNear(p,true,"");}),12);
+-                add(col,button("Запросить экран",Art.SCREEN,soft,ink,()->{dlg.dismiss();if(near!=null){near.send(p.ip,"R");toast("Запрос отправлен");}}),6);
++                add(col,button("Запросить экран",Art.SCREEN,soft,ink,()->{dlg.dismiss();if(near!=null){near.request(p.ip,()->handler.post(()->{if(resumed&&Session.active==null)toast("Нет ответа. Проверьте видимость ПК в сети или введите код.");}));toast("Запрос отправлен");}}),6);
+             })),5);
+         }
+         if(nearbyList.getChildCount()==0)add(nearbyList,text(shown.isEmpty()?"Ищем устройства в Wi-Fi…":"Знакомые устройства в списке ниже.",14,muted,450),5);
+@@ -1384,10 +1382,11 @@ public final class MainActivity extends Activity implements Session.Ui {
+     void update(boolean manual){
+         if(checking)return;checking=true;
+         if(manual)toast("Проверяем GitHub…");
+-        prefs.edit().putLong("updateTime",System.currentTimeMillis()).apply();
++
+         Lan.work("update",()->{
+             try{
+                 Release r=Release.latest(false);
++                prefs.edit().putLong("updateTime",System.currentTimeMillis()).apply();
+                 if(r==null){if(manual)handler.post(()->toast("Новых версий нет"));return;}
+                 android.net.Uri uri=Inbox.create(this,r.filename);
+                 java.io.File file=Inbox.items.get(uri);r.download(file);
+@@ -1404,6 +1403,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+                         ()->openDocument(uri,"application/vnd.android.package-archive"));
+                 });
+             }catch(Exception e){
++                prefs.edit().putLong("updateTime",System.currentTimeMillis()-20700000L).apply();
+                 if(manual)handler.post(()->{
+                     if(!resumed||isFinishing()||isDestroyed())return;
+                     updatePrompt("Не удалось обновить flowly",
+@@ -1504,7 +1504,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
+         section(right,"О программе",20);
+         add(right,option(Art.INFO,"О flowly","Версия, лицензии и сертификат",true,true,this::about),8);
+-        add(right,center("flowly  ·  2.12",14,muted,450),24);
++        add(right,center("flowly  ·  2.13",14,muted,450),24);
+         TextView credit=center("developed by merwleem :P",14,primary,500);
+         credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+         credit.setMinHeight(d(48));
+@@ -1552,7 +1552,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+         }catch(Exception e){toast("Не удалось прочитать сертификат приложения");}
+     }
+     private void about(){
+-        sheet("О программе","flowly 2.12  ·  Android\nРазработчик — merwleem",(dlg,col)->{
++        sheet("О программе","flowly 2.13  ·  Android\nРазработчик — merwleem",(dlg,col)->{
+             add(col,button("Сертификат APK",Art.LOCK,primary,onPrimary,this::certificate),18);
+             section(col,"Лицензии и уведомления",20);
+             add(col,option(Art.PALETTE,"Material Components 1.13.0","Color Utilities · Apache 2.0",true,false,
+@@ -1649,7 +1649,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+     private void error(String msg){pinError.setText(msg);pinError.setVisibility(View.VISIBLE);pinError.announceForAccessibility(msg);}
+     private void joinPage(){
+         scaffold(false,true);
+-        title("Введите код","На другом устройстве нажмите «Показать экран». Введите здесь шесть цифр.",Art.KEYS);
++        title("Введите код","На другом устройстве нажмите «Создать код». Введите здесь шесть цифр.",Art.KEYS);
+         LinearLayout card=column();pad(card,16,19);card.setBackground(round(soft,30));
+         add(card,text("Код подключения",15,ink,600),0);
+         pin=new Art.Pin(this,dark?tonal:0xffffffff,ink,primary);
+@@ -1699,7 +1699,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+             title(s.joined?"Подключено":"Приглашаем «"+s.peer+"»",s.joined?"Откройте «flowly» на принимающем устройстве.":"На втором устройстве должно быть включено ожидание в одной сети Wi-Fi.",Art.CAST);
+             add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),16);return;
+         }
+-        title("Код подключения","На втором устройстве выберите «Смотреть экран» и введите этот код.",Art.CAST);
++        title("Код подключения","На втором устройстве выберите «Ввести код» и введите этот код.",Art.CAST);
+         LinearLayout card=column();pad(card,14,22);card.setBackground(round(tonal,34));
+         TextView code=center(s.pin.substring(0,3)+" "+s.pin.substring(3),54,onTonal,700);
+         code.setTextDirection(View.TEXT_DIRECTION_LTR);code.setLetterSpacing(.035f);code.setSingleLine();
+@@ -1943,8 +1943,8 @@ public final class MainActivity extends Activity implements Session.Ui {
+     private void guide(){
+         scaffold(false,false);
+         title("Как подключиться","Установите «flowly» на оба устройства. Подключите их к одной сети Wi-Fi или раздайте Wi-Fi с телефона.",Art.HELP);
+-        add(right,note(Art.CAST,"На устройстве, экран которого хотите передать, нажмите «Показать экран».",onTonal,tonal),wide?0:22);
+-        add(right,note(Art.KEYS,"На втором устройстве нажмите «Смотреть экран» и введите код. Если поиск не сработал, укажите IP с экрана кода.",ink,soft),7);
++        add(right,note(Art.CAST,"На устройстве, экран которого хотите передать, нажмите «Создать код».",onTonal,tonal),wide?0:22);
++        add(right,note(Art.KEYS,"На втором устройстве нажмите «Ввести код» и введите код. Если поиск не сработал, укажите IP с экрана кода.",ink,soft),7);
+         add(right,note(Art.CHECK,"Сверьте имя, выберите «Только показ» или «Показ и управление» и разрешите захват экрана в Android.",onGreen,green),7);
+         add(right,note(Art.ROTATE,"Коснитесь видео, чтобы открыть меню. Кнопка поворота меняет ориентацию просмотра.",ink,soft),7);
+         add(right,note(Art.TOUCH,"Для управления заранее включите службу в настройках передающего устройства. На принимающем нажмите значок касания. В альбомном режиме кнопки размещаются на свободном поле.",onTonal,tonal),7);
+@@ -1979,7 +1979,7 @@ public final class MainActivity extends Activity implements Session.Ui {
+             public void surfaceCreated(SurfaceHolder holder){
+                 s.attach(holder.getSurface());
+                 if(Build.VERSION.SDK_INT>=30)try{
+-                    s.surface.setFrameRate(60f,Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
++                    s.surface.setFrameRate(s.extended?120f:60f,Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+                 }catch(RuntimeException ignored){}
+             }
+             public void surfaceChanged(SurfaceHolder holder,int f,int w,int h){s.attach(holder.getSurface());}
+diff --git a/flowly-android/src/flowly/MonitorActivity.java b/flowly-android/src/flowly/MonitorActivity.java
+index 89fdd07..f02c1fe 100644
+--- a/flowly-android/src/flowly/MonitorActivity.java
++++ b/flowly-android/src/flowly/MonitorActivity.java
+@@ -76,7 +76,7 @@ public final class MonitorActivity extends Activity implements SurfaceHolder.Cal
+         ((View)status.getParent()).setVisibility(session.awaitingPicture?View.VISIBLE:View.GONE);
+     }
+     @Override public void surfaceCreated(SurfaceHolder holder){
+-        if(valid()){session.attach(holder.getSurface());ready();}
++        if(valid()){session.attach(holder.getSurface());if(Build.VERSION.SDK_INT>=30&&session.extended)try{holder.getSurface().setFrameRate(120f,Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);}catch(RuntimeException ignored){}ready();}
+     }
+     @Override public void surfaceChanged(SurfaceHolder h,int f,int w,int height){surfaceCreated(h);}
+     @Override public void surfaceDestroyed(SurfaceHolder h){
+diff --git a/flowly-android/src/flowly/Near.java b/flowly-android/src/flowly/Near.java
+index f4c6d30..242b9ca 100644
+--- a/flowly-android/src/flowly/Near.java
++++ b/flowly-android/src/flowly/Near.java
+@@ -11,7 +11,7 @@ final class Near implements AutoCloseable {
+         long seen;
+         Peer(String i,String n,String k,String b){beacon=b;ip=i;name=n;kind=k;seen=System.nanoTime();}
+     }
+-    interface Events {void changed();void invite(Peer p,String token);}
++    interface Events {void changed();void invite(Peer p,String token);default void trusted(DatagramPacket d){}}
+     final Map<String,Peer> peers=new ConcurrentHashMap<>();
+     final String id,kind,name;
+     final Events events;
+@@ -31,6 +31,20 @@ final class Near implements AutoCloseable {
+     }
+     Near(String id,String name,String kind,Events e){this.id=id;this.name=name.replaceAll("[|\\p{C}]"," ").trim();this.kind=kind;events=e;run(this::listen);}
+     public void close(){stopped=true;DatagramSocket s=socket;if(s!=null)s.close();}
++    final Map<String,String> waiting=new ConcurrentHashMap<>();
++    void request(String ip,Runnable timeout){
++        String id=token();
++        if(waiting.putIfAbsent(ip,id)!=null)return;
++        run(()->{
++            try{
++                for(int i=0;i<10&&!stopped&&id.equals(waiting.get(ip));i++){
++                    try{emit(InetAddress.getByName(ip),"R");}catch(Exception ignored){}
++                    Thread.sleep(500);
++                }
++            }catch(InterruptedException ignored){}
++            if(waiting.remove(ip,id)&&!stopped)timeout.run();
++        });
++    }
+     void send(String ip,String data){
+         run(()->{for(int i=0;i<3&&!stopped;i++)try{emit(InetAddress.getByName(ip),data);Thread.sleep(260);}catch(Exception ignored){}});
+     }
+@@ -60,7 +74,11 @@ final class Near implements AutoCloseable {
+                 DatagramPacket d=new DatagramPacket(buf,buf.length);
+                 try{s.receive(d);}catch(SocketTimeoutException timeout){continue;}
+                 InetAddress a=d.getAddress();
+-                if(d.getPort()!=PORT||!(a instanceof Inet4Address)||!(a.isSiteLocalAddress()||a.isLinkLocalAddress()))continue;
++                if(!(a instanceof Inet4Address)||!(a.isSiteLocalAddress()||a.isLinkLocalAddress()))continue;
++                if(d.getLength()==60&&buf[0]==0x50&&buf[1]==0x54){
++                    events.trusted(d);continue;
++                }
++                if(d.getPort()!=PORT)continue;
+                 String[] x=new String(buf,0,d.getLength(),StandardCharsets.UTF_8).split("[|]",-1);
+                 if(x.length!=5||!x[0].equals("PL22")||pointsTo(x[1],id)||!x[1].matches("[a-f0-9]{32}")||!x[2].matches("pc|phone|tablet")||x[3].isEmpty()||x[3].length()>64||x[3].matches(".*[\\p{C}<>].*"))continue;
+                 String ip=a.getHostAddress();
+@@ -69,10 +87,12 @@ final class Near implements AutoCloseable {
+                 if(old==null||!p.beacon.equals(old.beacon)||!p.name.equals(old.name)||!p.kind.equals(old.kind)){
+                     events.changed();try{emit(a,"H");}catch(Exception ignored){}
+                 }
++                if(x[4].equals("A")||x[4].matches("[a-f0-9]{32}"))waiting.remove(ip);
++                if(x[4].equals("R"))try{emit(a,"A");}catch(Exception ignored){}
+                 if(x[4].matches("R|[a-f0-9]{32}")){
+                     String k=ip+"|"+(x[4].equals("R")?"request":"offer");
+                     long received=System.nanoTime();
+-                    recent.values().removeIf(t->received-t>1500000000L);
++                    recent.values().removeIf(t->received-t>5500000000L);
+                     if(recent.containsKey(k)||recent.size()>=64)continue;
+                     recent.put(k,received);events.invite(p,x[4]);
+                 }
+diff --git a/flowly-android/src/flowly/Release.java b/flowly-android/src/flowly/Release.java
+index 00e8389..731bdc8 100644
+--- a/flowly-android/src/flowly/Release.java
++++ b/flowly-android/src/flowly/Release.java
+@@ -14,8 +14,8 @@ final class Release {
+             URL u=new URL(url);String host=u.getHost();
+             if(!u.getProtocol().equals("https")||!(host.equals("github.com")||host.equals("api.github.com")||host.endsWith(".githubusercontent.com")))throw new IOException();
+             HttpURLConnection c=(HttpURLConnection)u.openConnection();
+-            c.setRequestProperty("User-Agent","flowly/2.12");c.setInstanceFollowRedirects(false);
+-            c.setConnectTimeout(10000);c.setReadTimeout(25000);
++            c.setRequestProperty("User-Agent","flowly/2.13");c.setInstanceFollowRedirects(false);
++            c.setUseCaches(false);c.setConnectTimeout(10000);c.setReadTimeout(25000);
+             int code=c.getResponseCode();
+             if(code==200)return c.getInputStream();
+             if(code<300||code>=400){c.disconnect();throw new IOException("GitHub "+code);}
+@@ -29,23 +29,50 @@ final class Release {
+     }
+     static Release latest(boolean pc)throws Exception{
+         ByteArrayOutputStream buf=new ByteArrayOutputStream();
+-        try(InputStream s=get("https://api.github.com/repos/merwleem/flowly/releases/latest")){
+-            copy(s,buf,2097152);
++        try(InputStream s=get("https://api.github.com/repos/merwleem/flowly/releases?per_page=50")){
++            copy(s,buf,8388608);
+         }
+         return parse(buf.toString("UTF-8"),pc);
+     }
++    // Split only top-level objects, respecting quoted strings in release notes.
++    static java.util.List<String> objects(String json)throws IOException{
++        java.util.List<String> list=new java.util.ArrayList<>();
++        boolean quoted=false;int depth=0,start=0;
++        for(int i=0;i<json.length();i++){
++            char c=json.charAt(i);
++            if(quoted&&c=='\\'){i++;continue;}
++            if(c=='"'){quoted=!quoted;continue;}
++            if(quoted)continue;
++            if(c=='{'&&depth++==0)start=i;
++            if(c=='}'&&--depth==0)list.add(json.substring(start,i+1));
++        }
++        if(quoted||depth!=0)throw new IOException("Incomplete GitHub response");
++        return list;
++    }
++    static long number(String version){
++        long n=0;String[] parts=version.split("[.]");
++        for(int i=0;i<3;i++)n=n*100000+(i<parts.length?Integer.parseInt(parts[i]):0);
++        return n;
++    }
+     static Release parse(String json,boolean pc)throws IOException{
+-        String tag=field(json,"tag_name");
+-        if(!tag.matches("v[0-9]{1,5}([.][0-9]{1,5}){1,2}"))return null;
+-        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,12,0};
+-        for(int i=0;i<3;i++){int n=i<a.length?Integer.parseInt(a[i]):0;if(n>base[i])break;if(n<base[i]||i==2)return null;}
+-        String file="flowly-"+v+(pc?"-Windows-x64-Setup.exe":".apk");
+-        Matcher m=Pattern.compile("\"name\"\\s*:\\s*\""+Pattern.quote(file)+"\"").matcher(json);
+-        if(!m.find())return null;
+-        String asset=json.substring(m.end(),json.indexOf("\"browser_download_url\"",m.end()));
+-        String h=field(asset,"digest");
+-        if(!h.matches("sha256:[a-f0-9]{64}"))throw new IOException();
+-        return new Release(v,file,h.substring(7));
++        long best=number("2.13");Release found=null;
++        Pattern preview=Pattern.compile("\"(?:draft|prerelease)\"\\s*:\\s*true");
++        Pattern assets=Pattern.compile("\"assets\"\\s*:\\s*\\[");
++        for(String item:objects(json)){
++            if(preview.matcher(item).find())continue;
++            String tag=field(item,"tag_name");
++            if(!tag.matches("v[0-9]{1,5}([.][0-9]{1,5}){1,2}"))continue;
++            String v=tag.substring(1);if(number(v)<=best)continue;
++            String file="flowly-"+v+(pc?"-Windows-x64-Setup.exe":".apk");
++            Matcher m=assets.matcher(item);if(!m.find())continue;
++            for(String asset:objects(item.substring(m.end(),item.length()-1))){
++                if(!asset.contains("\"browser_download_url\"")||!file.equals(field(asset,"name")))continue;
++                String h=field(asset,"digest");
++                if(!h.matches("sha256:[a-f0-9]{64}"))throw new IOException("Missing checksum");
++                found=new Release(v,file,h.substring(7));best=number(v);break;
++            }
++        }
++        return found;
+     }
+     static void copy(InputStream s,OutputStream out,int limit)throws IOException{
+         byte[] b=new byte[65536];int n;while((n=s.read(b))!=-1){if((limit-=n)<0)throw new IOException();out.write(b,0,n);}
+diff --git a/flowly-android/src/flowly/Trusted.java b/flowly-android/src/flowly/Trusted.java
+index a2fad1a..5077a0d 100644
+--- a/flowly-android/src/flowly/Trusted.java
++++ b/flowly-android/src/flowly/Trusted.java
+@@ -111,6 +111,8 @@ final class Trusted {
+                     next=now+1200;
+                     for(InetAddress target:targets)try{
+                         socket.send(new DatagramPacket(request,request.length,target,PORT));
++                        if(!s.route.isEmpty()&&target.getHostAddress().equals(s.route))
++                            socket.send(new DatagramPacket(request,request.length,target,Near.PORT));
+                     }catch(IOException ignored){}
+                 }
+                 DatagramPacket reply=new DatagramPacket(new byte[61],61);
+diff --git a/flowly-android/tests/ReleaseCheck.java b/flowly-android/tests/ReleaseCheck.java
+new file mode 100644
+index 0000000..a03c459
+--- /dev/null
++++ b/flowly-android/tests/ReleaseCheck.java
+@@ -0,0 +1,15 @@
++package ru.merwleem.flowly;
++public class ReleaseCheck {
++    static String item(String v,String suffix,boolean preview){
++        return "{\"tag_name\":\"v"+v+"\",\"draft\":false,\"prerelease\":"+preview+
++            ",\"assets\":[{\"digest\":\"sha256:"+"a".repeat(64)+"\",\"browser_download_url\":\"https://github.com\",\"name\":\"flowly-"+v+suffix+"\"}],\"body\":\"{hello}\"}";
++    }
++    public static void main(String[] args)throws Exception{
++        String exe="-Windows-x64-Setup.exe";
++        String json="["+item("2.14",".apk",false)+","+item("3.0",".apk",true)+","+item("2.14.2",exe,false)+","+item("2.14.1",exe,false)+"]";
++        if(!"2.14.2".equals(Release.parse(json,true).version)||!"2.14".equals(Release.parse(json,false).version))throw new AssertionError();
++        if(Release.parse(item("2.13",".apk",false),false)!=null)throw new AssertionError();
++        if(Release.parse(item("2.14","-unsigned.apk",false),false)!=null)throw new AssertionError();
++        System.out.println("Release selection OK");
++    }
++}
+diff --git a/flowly-windows/README.txt b/flowly-windows/README.txt
+index 857d322..62c6d70 100644
+--- a/flowly-windows/README.txt
++++ b/flowly-windows/README.txt
+@@ -1,4 +1,4 @@
+-flowly 2.12.2 для Windows x64
++flowly 2.13 для Windows x64
+ developed by merwleem :P · https://t.me/merwleem
+ 
+ Управление с планшета
+@@ -6,7 +6,7 @@ developed by merwleem :P · https://t.me/merwleem
+ В настройках задайте частоту и разрешение. При одном мониторе используется DXGI с резервным захватом GDI. Реальная частота зависит от компьютера, сети и принимающего устройства.
+ 
+ Установка
+-Запустите flowly-2.12.2-Windows-x64-Setup.exe на Windows 10 или 11 x64. Ярлыки появятся на рабочем столе и в меню «Пуск». Установка выполняется для текущего пользователя. Не запускайте с правами администратора. Удаление доступно через параметры приложений Windows. Установщик не подписан.
++Запустите flowly-2.13-Windows-x64-Setup.exe на Windows 10 или 11 x64. Ярлыки появятся на рабочем столе и в меню «Пуск». Установка выполняется для текущего пользователя. Не запускайте с правами администратора. Удаление доступно через параметры приложений Windows. Установщик не подписан.
+ 
+ Подключение
+ Подключите Windows и Android к одной доверенной сети Wi-Fi. Если Windows запросит сетевой доступ для встроенной Java, разрешите только в частной сети. Для передачи экрана используются TCP и UDP 42781, файлов 42791, доверенных приглашений UDP 42785. Не перенаправляйте эти порты в интернет.
+@@ -17,7 +17,7 @@ developed by merwleem :P · https://t.me/merwleem
+ 
+ Левая кнопка мыши выполняет касание, перетаскивание передаёт свайп. Колесо и стрелки прокручивают, ПКМ и Backspace возвращают назад, Home открывает главный экран телефона. F11 разворачивает окно, Esc возвращает панель. Ввод произвольного текста с физической клавиатуры не поддерживается протоколом 2.1.
+ 
+-Чтобы показать рабочий стол, на телефоне или планшете запросите экран ПК. Можно также создать код на ПК и ввести его на Android. В flowly 2.12.2 выберите «Повтор экрана» для повтора основного дисплея или «Второй монитор» для расширения рабочего стола. Подтвердите выбранный режим на ПК. Звук охватывает весь компьютер. Если разрешить управление, клавиатурные команды и клики действуют на весь ПК. Для остановки нажмите «Отключиться».
++Чтобы показать рабочий стол, на телефоне или планшете запросите экран ПК. Можно также создать код на ПК и ввести его на Android. В flowly 2.13 выберите «Повтор экрана» для повтора основного дисплея или «Второй монитор» для расширения рабочего стола. Подтвердите выбранный режим на ПК. Звук охватывает весь компьютер. Если разрешить управление, клавиатурные команды и клики действуют на весь ПК. Для остановки нажмите «Отключиться».
+ 
+ Второй монитор
+ Нажмите «Установить драйвер второго монитора» в конце установки или «Установить драйвер» в настройках. В комплекте подписанный пакет Virtual Display Driver 26.12.3 x64 от VirtualDrivers. Ссылка есть в настройках flowly и на https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/latest. Установка драйвера требует прав администратора. Оставьте один виртуальный дисплей. В параметрах дисплея Windows выберите «Расширить» и задайте удобное расположение и разрешение. Основным должен остаться физический экран. Перетащите окно на второй монитор или нажмите Win + Shift + стрелку в его сторону.
+diff --git a/flowly-windows/components.txt b/flowly-windows/components.txt
+index 953e2d7..b73a311 100644
+--- a/flowly-windows/components.txt
++++ b/flowly-windows/components.txt
+@@ -1,4 +1,4 @@
+-flowly 2.12.2 • merwleem
++flowly 2.13 • merwleem
+ https://github.com/merwleem/flowly
+ Сторонние компоненты сохраняют лицензии своих авторов. В меню доступны тексты лицензий. Документы для отдельных модулей Java находятся в папке runtime/legal.
+ 
+diff --git a/flowly-windows/setup.nsi b/flowly-windows/setup.nsi
+index de1a7a9..3796d50 100644
+--- a/flowly-windows/setup.nsi
++++ b/flowly-windows/setup.nsi
+@@ -2,7 +2,7 @@ Unicode true
+ !include "LogicLib.nsh"
+ !include "x64.nsh"
+ Name "flowly"
+-OutFile "..\flowly-2.12.2-Windows-x64-Setup.exe"
++OutFile "..\flowly-2.13-Windows-x64-Setup.exe"
+ RequestExecutionLevel user
+ InstallDir "$LOCALAPPDATA\Programs\Pereliv"
+ SetCompressor /SOLID zlib
+@@ -42,7 +42,7 @@ Delete "$DESKTOP\Перелив.lnk"
+ CreateShortcut "$SMPROGRAMS\flowly.lnk" "$INSTDIR\flowly.exe"
+ CreateShortcut "$DESKTOP\flowly.lnk" "$INSTDIR\flowly.exe"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayName" "flowly"
+-WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.12.2"
++WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayVersion" "2.13"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "DisplayIcon" "$INSTDIR\flowly.exe"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pereliv" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+ ${If} $0 == 2
+diff --git a/flowly-windows/src/flowly/About.java b/flowly-windows/src/flowly/About.java
+index 5bc2320..dd3e3d3 100644
+--- a/flowly-windows/src/flowly/About.java
++++ b/flowly-windows/src/flowly/About.java
+@@ -15,7 +15,7 @@ final class About {
+         JDialog dialog=new JDialog(app,"О программе",true);
+         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+         JPanel box=App.card(App.surface);dialog.setContentPane(box);
+-        App.add(box,App.label("flowly 2.12.2  ·  Windows x64",25,App.INK),0);
++        App.add(box,App.label("flowly 2.13  ·  Windows x64",25,App.INK),0);
+         App.add(box,App.label("Разработчик — merwleem",15,App.FAINT),6);
+         LinkedHashMap<String,String> pages=new LinkedHashMap<>();
+         pages.put("Обзор и исходники","legal/components.txt");
+diff --git a/flowly-windows/src/flowly/App.java b/flowly-windows/src/flowly/App.java
+index 8d19ffa..73f69c2 100644
+--- a/flowly-windows/src/flowly/App.java
++++ b/flowly-windows/src/flowly/App.java
+@@ -28,7 +28,7 @@ public final class App extends JFrame {
+     volatile Flow job;
+     boolean max,listening;
+     int tab;
+-    DatagramSocket listener;
++    volatile DatagramSocket listener;
+     final Map<Path,Long> seen=new ConcurrentHashMap<>();
+     static Font font(int n,boolean bold){return new Font("Segoe UI",bold?Font.BOLD:Font.PLAIN,n);}
+     static JLabel label(String s,int size,Color c){
+@@ -223,7 +223,7 @@ public final class App extends JFrame {
+         audio.setSelected(pref.getBoolean("audio",false));
+         audio.addActionListener(e->pref.putBoolean("audio",audio.isSelected()));
+         discover();home(0);setVisible(true);
+-        if(pref.getBoolean("listen",true)&&!Net.devices().isEmpty())startStandby();
++        if(pref.getBoolean("listen",true))startStandby();
+         new Welcome(this,brand).begin();
+         new javax.swing.Timer(21600000,e->{if(pref.getBoolean("updates",true)&&job==null)update(false);}).start();
+     }
+@@ -251,14 +251,15 @@ public final class App extends JFrame {
+         add(a,label(files?"С компьютера на телефон":"Откройте «flowly» на втором устройстве",15,FAINT),6);
+         Artwork hero=new Artwork(files);add(a,hero,10);
+         if(!files)add(a,audio,10);
+-        add(a,button(files?"Выбрать файл":"Создать код",PURPLE,onPrimary,()->offer(files)),16);
++        add(a,button(files?"Выбрать файл":"Создать код",files?PURPLE:surface,files?onPrimary:INK,()->offer(files)),16);
+         JLabel address=label("IP   "+ips(),13,FAINT);
+         address.setToolTipText(address.getText());add(a,address,12);
+-        add(b,label(files?"Получить файл":"Смотреть экран",27,INK),0);
++        if(!files&&near!=null)nearby(b,152);
++        add(b,label(files?"Получить файл":"Подключение по коду",files?27:16,files?INK:FAINT),files?0:15);
+         add(b,label("Введите шесть цифр со второго устройства",15,FAINT),7);
+         add(b,pin,16);add(b,ip,9);
+-        add(b,button(files?"Получить по коду":"Подключиться",LIME,INK,this::join),16);
+-        if(!files&&near!=null)nearby(b,99);else add(b,label("Телефон и ПК должны быть в одной сети.",14,FAINT),24);
++        add(b,button(files?"Получить по коду":"Подключиться по коду",files?LIME:SOFT,INK,this::join),16);
++        if(files||near==null)add(b,label("Телефон и ПК должны быть в одной сети.",14,FAINT),24);
+         if(files||near==null)add(b,label(files?"Сохранение в выбранную папку":"Для мыши выберите «Показ и управление»",14,FAINT),5);
+         refresh();
+     }
+@@ -540,7 +541,10 @@ public final class App extends JFrame {
+         add(b,check("fast","Минимальная задержка видео",true,()->{}),6);
+         add(b,check("full","Открывать на весь экран",false,()->{}),6);
+         add(b,label("Второй монитор",20,INK),18);
+-        add(b,check("monitor60","До 60 кадров/с на втором экране",true,()->{}),8);
++        JComboBox<String> monitorRate=new JComboBox<>(new String[]{"Как при повторе","60 кадр/с","90 кадр/с","120 кадр/с"});
++        monitorRate.setSelectedIndex(monitorRateIndex());
++        monitorRate.addActionListener(e->pref.putInt("monitorRate",monitorRate.getSelectedIndex()));
++        add(b,monitorRate,8);
+         add(b,check("detachVdd","Отключать VDD после сеанса",true,()->{}),8);
+         add(b,label("Драйвер уже в комплекте. В Windows",14,FAINT),8);
+         add(b,label("выберите «Расширить» для дисплея VDD.",14,FAINT),2);
+@@ -567,7 +571,7 @@ public final class App extends JFrame {
+             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
+             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
+         }),8);
+-        add(b,label("Обновления · 2.12.2",20,INK),17);
++        add(b,label("Обновления · 2.13",20,INK),17);
+         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
+         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
+         add(b,label("О программе",20,INK),18);
+@@ -581,8 +585,14 @@ public final class App extends JFrame {
+         if(!pref.getBoolean("near",true))return;
+         near=new Near(Net.id(),Net.name,"pc",new Near.Events(){
+             public void changed(){SwingUtilities.invokeLater(()->renderNear());}
++            public void trusted(DatagramPacket packet){
++                DatagramSocket active=listener;
++                if(active!=null&&!active.isClosed())trustedRequest(active,packet);
++            }
+             public void invite(Near.Peer p,String key){SwingUtilities.invokeLater(()->{
+                 if(near==null||job!=null||asking)return;
++                if((getExtendedState()&ICONIFIED)!=0)setExtendedState(getExtendedState()&~ICONIFIED);
++                setVisible(true);toFront();
+                 asking=true;boolean host=key.equals("R");
+                 boolean ok;
+                 try{ok=invitation(p,host);}finally{asking=false;}
+@@ -607,7 +617,10 @@ public final class App extends JFrame {
+         dialog.getRootPane().registerKeyboardAction(e->dialog.dispose(),KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE,0),JComponent.WHEN_IN_FOCUSED_WINDOW);
+         dialog.pack();dialog.setLocationRelativeTo(this);
+         try{dialog.setShape(new RoundRectangle2D.Double(0,0,dialog.getWidth(),dialog.getHeight(),48,48));}catch(UnsupportedOperationException ignored){}
+-        dialog.setVisible(true);return ok[0];
++        dialog.setAlwaysOnTop(true);
++        javax.swing.Timer expiry=new javax.swing.Timer(30000,e->dialog.dispose());expiry.setRepeats(false);expiry.start();
++        try{dialog.setVisible(true);}finally{expiry.stop();}
++        return ok[0];
+     }
+     void direct(Near.Peer p,boolean host,String key){
+         if(job==null&&near!=null)begin(new Flow(this,host,false,null,host?Near.token():key,p.ip,null,null,null));
+@@ -624,7 +637,7 @@ public final class App extends JFrame {
+         });return l;
+     }
+     void nearby(JPanel col,int height){
+-        add(col,label("Устройства рядом",19,INK),12);nearList=col();
++        add(col,label("Устройства в одной сети",22,INK),0);nearList=col();
+         JScrollPane sc=new GlidePane(nearList);sc.setBorder(null);sc.setOpaque(false);sc.getViewport().setOpaque(false);sc.setPreferredSize(new Dimension(270,height));
+         sc.getVerticalScrollBar().setUnitIncrement(32);add(col,sc,5);renderNear();
+     }
+@@ -652,7 +665,7 @@ public final class App extends JFrame {
+             pref.put("kind."+p.name,p.kind);
+             JButton item=button(p.name,SOFT,INK,()->{
+                 int action=JOptionPane.showOptionDialog(this,deviceLabel(p.name+"   ·   "+p.ip,p.kind),"Подключение",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Показать мой экран","Запросить экран","Отмена"},null);
+-                if(action==0)direct(p,true,"");else if(action==1&&near!=null){near.send(p.ip,"R");status.setText("Запрос отправлен");}
++                if(action==0)direct(p,true,"");else if(action==1&&near!=null){near.request(p.ip,()->SwingUtilities.invokeLater(()->{if(job==null)status.setText("Нет ответа. Проверьте видимость устройства или введите код.");}));status.setText("Запрос отправлен");}
+             });
+             item.setIcon(deviceLabel("",p.kind).getIcon());item.setIconTextGap(10);item.setHorizontalAlignment(SwingConstants.LEFT);item.setToolTipText(p.ip);
+             add(nearList,item,4);
+@@ -660,6 +673,8 @@ public final class App extends JFrame {
+         if(nearList.getComponentCount()==0)add(nearList,label(shown.isEmpty()?"Ищем устройства в Wi-Fi…":"Знакомые устройства в списке ниже.",14,FAINT),6);
+         nearList.revalidate();nearList.repaint();
+     }
++    static int monitorRateIndex(){return Math.max(0,Math.min(3,pref.getInt("monitorRate",pref.getBoolean("monitor60",true)?3:0)));}
++    static int monitorFPS(){return new int[]{0,60,90,120}[monitorRateIndex()];}
+     void update(boolean manual){
+         if(updating)return;updating=true;if(manual)status.setText("Проверяем GitHub…");
+         work(()->{
+@@ -686,6 +701,25 @@ public final class App extends JFrame {
+         if(listening){listening=false;close(listener);}else startStandby();
+         home(2);
+     }
++    synchronized void trustedRequest(DatagramSocket sock,DatagramPacket packet){
++        try{
++            if(job!=null||packet.getLength()!=60||!local(packet.getAddress()))return;
++            byte[] data=packet.getData();
++            byte[] nonce=Arrays.copyOf(data,28);ByteBuffer b=ByteBuffer.wrap(nonce);
++            int kind=b.getInt();long when=b.getLong(),now=System.currentTimeMillis();
++            if((kind!=SEND&&kind!=REQUEST)||when<now-90000||when>now+90000)return;
++            for(Device dev:Net.devices()){
++                if(when<=seen.getOrDefault(dev.file(),0L)||!MessageDigest.isEqual(Arrays.copyOfRange(data,28,60),dev.tag(1,nonce)))continue;
++                seen.put(dev.file(),when);
++                SwingUtilities.invokeLater(()->{
++                    if(job!=null||listener!=sock||sock.isClosed()||!Files.exists(dev.file()))return;
++                    setState(NORMAL);toFront();
++                    begin(new Flow(this,kind==REQUEST,false,null,"","",dev,nonce,(InetSocketAddress)packet.getSocketAddress()));
++                });
++                break;
++            }
++        }catch(Exception ignored){}
++    }
+     void startStandby(){
+         if(listening)return;
+         try{listener=new DatagramSocket(TRUST);}catch(IOException e){status.setText("Порт ожидания недоступен");return;}
+@@ -694,20 +728,7 @@ public final class App extends JFrame {
+             try{
+                 while(!sock.isClosed()){
+                     byte[] data=new byte[61];DatagramPacket packet=new DatagramPacket(data,61);sock.receive(packet);
+-                    if(job!=null||packet.getLength()!=60||!local(packet.getAddress()))continue;
+-                    byte[] nonce=Arrays.copyOf(data,28);ByteBuffer b=ByteBuffer.wrap(nonce);
+-                    int kind=b.getInt();long when=b.getLong(),now=System.currentTimeMillis();
+-                    if((kind!=SEND&&kind!=REQUEST)||when<now-90000||when>now+90000)continue;
+-                    for(Device dev:Net.devices()){
+-                        if(when<=seen.getOrDefault(dev.file(),0L)||!MessageDigest.isEqual(Arrays.copyOfRange(data,28,60),dev.tag(1,nonce)))continue;
+-                        seen.put(dev.file(),when);
+-                        SwingUtilities.invokeLater(()->{
+-                            if(job!=null||listener!=sock||sock.isClosed()||!Files.exists(dev.file()))return;
+-                            setState(NORMAL);toFront();
+-                            begin(new Flow(this,kind==REQUEST,false,null,"","",dev,nonce,(InetSocketAddress)packet.getSocketAddress()));
+-                        });
+-                        break;
+-                    }
++                    trustedRequest(sock,packet);
+                 }
+             }catch(Exception ignored){}
+             finally{close(sock);SwingUtilities.invokeLater(()->{if(listener==sock){listening=false;if(tab==2&&job==null)home(2);}});}
+diff --git a/flowly-windows/src/flowly/DesktopFrames.java b/flowly-windows/src/flowly/DesktopFrames.java
+index 0ee2955..d21a27e 100644
+--- a/flowly-windows/src/flowly/DesktopFrames.java
++++ b/flowly-windows/src/flowly/DesktopFrames.java
+@@ -17,6 +17,7 @@ final class DesktopFrames implements AutoCloseable {
+         int SetStretchBltMode(Pointer dc,int mode);
+         int BitBlt(Pointer dst,int x,int y,int w,int h,Pointer src,int sx,int sy,int op);
+         int StretchBlt(Pointer dst,int x,int y,int w,int h,Pointer src,int sx,int sy,int sw,int sh,int op);
++        int GetObjectW(Pointer obj,int size,Pointer data);
+         int GetDeviceCaps(Pointer dc,int index);
+         int GdiFlush();
+         int DeleteDC(Pointer dc);
+@@ -51,16 +52,45 @@ final class DesktopFrames implements AutoCloseable {
+         }finally{if(!ok)close();}
+     }
+     interface Cursor extends StdCallLibrary {
++        int GetCursorInfo(Pointer info);
++        int GetIconInfo(Pointer icon,Pointer info);
++        int DrawIconEx(Pointer dc,int x,int y,Pointer icon,int w,int h,int step,Pointer brush,int flags);
+         int GetPhysicalCursorPos(Pointer point);
+     }
+     private static final Cursor cursor=Native.load("user32",Cursor.class);
+     private final Memory ci=new Memory(24);
++    private final Memory iconInfo=new Memory(32),bitmap=new Memory(32);
++    private Pointer lastIcon;
++    private int hotX,hotY,iconW,iconH;
++    private boolean systemCursor(int x,int y){
++        ci.setInt(0,24);
++        if(cursor.GetCursorInfo(ci)==0||(ci.getInt(4)&1)==0)return false;
++        Pointer icon=ci.getPointer(8);
++        if(icon==null)return false;
++        if(!icon.equals(lastIcon)){
++            if(cursor.GetIconInfo(icon,iconInfo)==0)return false;
++            Pointer mask=iconInfo.getPointer(16),color=iconInfo.getPointer(24);
++            try{
++                if(g.GetObjectW(color==null?mask:color,32,bitmap)==0)return false;
++                iconW=Math.max(1,bitmap.getInt(4)*w/sw);
++                iconH=Math.max(1,bitmap.getInt(8)*h/sh/(color==null?2:1));
++                hotX=iconInfo.getInt(4)*w/sw;hotY=iconInfo.getInt(8)*h/sh;
++                lastIcon=icon;
++            }finally{
++                if(mask!=null)g.DeleteObject(mask);
++                if(color!=null)g.DeleteObject(color);
++            }
++        }
++        boolean ok=cursor.DrawIconEx(buffer,x-hotX,y-hotY,icon,iconW,iconH,0,null,3)!=0;
++        g.GdiFlush();return ok;
++    }
+     private void overlay(java.awt.Rectangle area){
+         if(area==null)return;
+         if(cursor.GetPhysicalCursorPos(ci)==0)return;
+         int x=ci.getInt(0),y=ci.getInt(4);
+         if(!area.contains(x,y))return;
+         int px=(x-area.x)*w/sw,py=(y-area.y)*h/sh;
++        if(systemCursor(px,py))return;
+         // A high-contrast software pointer also works with touch suppression,
+         // driver cursors and scaled desktops. Its tip marks the physical position.
+         for(int j=0;j<25&&py+j<h;j++){
+@@ -93,7 +123,7 @@ final class DesktopFrames implements AutoCloseable {
+         return data.toByteArray();
+     }
+     public void close(){
+-        ci.close();
++        ci.close();iconInfo.close();bitmap.close();
+         if(previous!=null)g.SelectObject(buffer,previous);
+         if(dib!=null)g.DeleteObject(dib);
+         if(buffer!=null)g.DeleteDC(buffer);
+diff --git a/flowly-windows/src/flowly/DisplayTarget.java b/flowly-windows/src/flowly/DisplayTarget.java
+index 89edb7e..6ee7a9a 100644
+--- a/flowly-windows/src/flowly/DisplayTarget.java
++++ b/flowly-windows/src/flowly/DisplayTarget.java
+@@ -144,7 +144,7 @@ final class DisplayTarget implements AutoCloseable {
+         Rectangle target=choice.bounds;
+         boolean optimize=App.pref.getBoolean("detachVdd",true)&&width>0&&height>0;
+         int hz=0;
+-        int preferred=App.pref.getBoolean("monitor60",true)?144:60;
++        int preferred=App.monitorFPS()>60?240:App.monitorFPS()==60?144:60;
+         if(!choice.attached||optimize){
+             Rectangle r=b.mode(choice.name,REGISTRY);
+             if(width>0&&height>0){
+@@ -157,7 +157,7 @@ final class DisplayTarget implements AutoCloseable {
+                     if(rate<60||b.dm.getInt(168)!=32)continue;
+                     if(choice.attached&&(candidate.width>target.width||candidate.height>target.height||((target.x<0||target.y<0)&&(candidate.width!=target.width||candidate.height!=target.height))))continue;
+                     double score=Math.abs(Math.log((double)candidate.width*height/(candidate.height*(double)width)))*3+
+-                            Math.abs(Math.log(candidate.width/(double)Math.min(width,cap)))+(rate==preferred?0:rate==120?.01:rate==60?.05:.1);
++                            Math.abs(Math.log(candidate.width/(double)Math.min(width,cap)))+(rate==preferred?0:rate>=144?.008:rate==120?.01:rate==60?.05:.1);
+                     if(score<best){best=score;r=candidate;hz=rate;}
+                 }
+             }
+diff --git a/flowly-windows/src/flowly/Media.java b/flowly-windows/src/flowly/Media.java
+index 80d5990..027d868 100644
+--- a/flowly-windows/src/flowly/Media.java
++++ b/flowly-windows/src/flowly/Media.java
+@@ -140,7 +140,7 @@ final class Media {
+         if(f.adaptive)limit=Math.min(limit,Math.max(640,f.clientWidth));
+         double ratio=Math.min(Math.sqrt(2304000.0/sw/sh),Math.min(1,limit/(double)Math.max(sw,sh)));
+         width=Math.max(32,(int)(sw*ratio)/2*2);height=Math.max(32,(int)(sh*ratio)/2*2);
+-        target=f.extended&&App.pref.getBoolean("monitor60",true)?60:new int[]{60,30,20,45}[App.pref.getInt("fps",0)];
++        target=f.extended&&App.monitorFPS()>0?App.monitorFPS():new int[]{60,30,20,45}[App.pref.getInt("fps",0)];
+         if(f.sound)work(()->Loopback.capture(f));
+         if(f.adaptive){
+             f.lastPaint=System.nanoTime();
+@@ -254,7 +254,7 @@ final class Media {
+             "-offset_x",Integer.toString(area.x),"-offset_y",Integer.toString(area.y),"-video_size",sw+"x"+sh,"-i","desktop","-vf",scale);
+         if(jpeg)Collections.addAll(cmd,"-an","-fps_mode","passthrough","-c:v","mjpeg","-threads","2","-q:v","6","-pix_fmt","yuvj420p","-flush_packets","1","-f","mjpeg","pipe:1");
+         else Collections.addAll(cmd,"-an","-fps_mode","passthrough","-c:v","libx264","-profile:v","baseline",
+-            "-threads","4","-preset","ultrafast","-tune","zerolatency","-crf",target>=45?"25":"23","-maxrate",width>1500?"11M":"7M","-bufsize",f.extended?"750k":"2M",
++            "-threads","4","-preset","ultrafast","-tune","zerolatency","-crf",target>=45?"25":"23","-maxrate",target>60?(width>1500?"18M":"12M"):(width>1500?"11M":"7M"),"-bufsize",f.extended?"750k":"2M",
+             "-x264-params","aud=1:repeat-headers=1:keyint="+Math.max(10,target/2)+":scenecut=0:bframes=0",
+             "-flush_packets","1","-f","h264","pipe:1");
+         Pipes api=raw?com.sun.jna.Native.load("kernel32",Pipes.class):null;
+diff --git a/flowly-windows/src/flowly/Near.java b/flowly-windows/src/flowly/Near.java
+index bfefedf..6e732e2 100644
+--- a/flowly-windows/src/flowly/Near.java
++++ b/flowly-windows/src/flowly/Near.java
+@@ -11,7 +11,7 @@ final class Near implements AutoCloseable {
+         long seen;
+         Peer(String i,String n,String k,String b){beacon=b;ip=i;name=n;kind=k;seen=System.nanoTime();}
+     }
+-    interface Events {void changed();void invite(Peer p,String token);}
++    interface Events {void changed();void invite(Peer p,String token);default void trusted(DatagramPacket d){}}
+     final Map<String,Peer> peers=new ConcurrentHashMap<>();
+     final String id,kind,name;
+     final Events events;
+@@ -31,6 +31,20 @@ final class Near implements AutoCloseable {
+     }
+     Near(String id,String name,String kind,Events e){this.id=id;this.name=name.replaceAll("[|\\p{C}]"," ").trim();this.kind=kind;events=e;run(this::listen);}
+     public void close(){stopped=true;DatagramSocket s=socket;if(s!=null)s.close();}
++    final Map<String,String> waiting=new ConcurrentHashMap<>();
++    void request(String ip,Runnable timeout){
++        String id=token();
++        if(waiting.putIfAbsent(ip,id)!=null)return;
++        run(()->{
++            try{
++                for(int i=0;i<10&&!stopped&&id.equals(waiting.get(ip));i++){
++                    try{emit(InetAddress.getByName(ip),"R");}catch(Exception ignored){}
++                    Thread.sleep(500);
++                }
++            }catch(InterruptedException ignored){}
++            if(waiting.remove(ip,id)&&!stopped)timeout.run();
++        });
++    }
+     void send(String ip,String data){
+         run(()->{for(int i=0;i<3&&!stopped;i++)try{emit(InetAddress.getByName(ip),data);Thread.sleep(260);}catch(Exception ignored){}});
+     }
+@@ -60,7 +74,11 @@ final class Near implements AutoCloseable {
+                 DatagramPacket d=new DatagramPacket(buf,buf.length);
+                 try{s.receive(d);}catch(SocketTimeoutException timeout){continue;}
+                 InetAddress a=d.getAddress();
+-                if(d.getPort()!=PORT||!(a instanceof Inet4Address)||!(a.isSiteLocalAddress()||a.isLinkLocalAddress()))continue;
++                if(!(a instanceof Inet4Address)||!(a.isSiteLocalAddress()||a.isLinkLocalAddress()))continue;
++                if(d.getLength()==60&&buf[0]==0x50&&buf[1]==0x54){
++                    events.trusted(d);continue;
++                }
++                if(d.getPort()!=PORT)continue;
+                 String[] x=new String(buf,0,d.getLength(),StandardCharsets.UTF_8).split("[|]",-1);
+                 if(x.length!=5||!x[0].equals("PL22")||pointsTo(x[1],id)||!x[1].matches("[a-f0-9]{32}")||!x[2].matches("pc|phone|tablet")||x[3].isEmpty()||x[3].length()>64||x[3].matches(".*[\\p{C}<>].*"))continue;
+                 String ip=a.getHostAddress();
+@@ -69,10 +87,12 @@ final class Near implements AutoCloseable {
+                 if(old==null||!p.beacon.equals(old.beacon)||!p.name.equals(old.name)||!p.kind.equals(old.kind)){
+                     events.changed();try{emit(a,"H");}catch(Exception ignored){}
+                 }
++                if(x[4].equals("A")||x[4].matches("[a-f0-9]{32}"))waiting.remove(ip);
++                if(x[4].equals("R"))try{emit(a,"A");}catch(Exception ignored){}
+                 if(x[4].matches("R|[a-f0-9]{32}")){
+                     String k=ip+"|"+(x[4].equals("R")?"request":"offer");
+                     long received=System.nanoTime();
+-                    recent.values().removeIf(t->received-t>1500000000L);
++                    recent.values().removeIf(t->received-t>5500000000L);
+                     if(recent.containsKey(k)||recent.size()>=64)continue;
+                     recent.put(k,received);events.invite(p,x[4]);
+                 }
+diff --git a/flowly-windows/src/flowly/Release.java b/flowly-windows/src/flowly/Release.java
+index d9c88b4..fdb310d 100644
+--- a/flowly-windows/src/flowly/Release.java
++++ b/flowly-windows/src/flowly/Release.java
+@@ -14,8 +14,8 @@ final class Release {
+             URL u=new URL(url);String host=u.getHost();
+             if(!u.getProtocol().equals("https")||!(host.equals("github.com")||host.equals("api.github.com")||host.endsWith(".githubusercontent.com")))throw new IOException();
+             HttpURLConnection c=(HttpURLConnection)u.openConnection();
+-            c.setRequestProperty("User-Agent","flowly/2.12.2");c.setInstanceFollowRedirects(false);
+-            c.setConnectTimeout(10000);c.setReadTimeout(25000);
++            c.setRequestProperty("User-Agent","flowly/2.13");c.setInstanceFollowRedirects(false);
++            c.setUseCaches(false);c.setConnectTimeout(10000);c.setReadTimeout(25000);
+             int code=c.getResponseCode();
+             if(code==200)return c.getInputStream();
+             if(code<300||code>=400){c.disconnect();throw new IOException("GitHub "+code);}
+@@ -29,23 +29,50 @@ final class Release {
+     }
+     static Release latest(boolean pc)throws Exception{
+         ByteArrayOutputStream buf=new ByteArrayOutputStream();
+-        try(InputStream s=get("https://api.github.com/repos/merwleem/flowly/releases/latest")){
+-            copy(s,buf,2097152);
++        try(InputStream s=get("https://api.github.com/repos/merwleem/flowly/releases?per_page=50")){
++            copy(s,buf,8388608);
+         }
+         return parse(buf.toString("UTF-8"),pc);
+     }
++    // Split only top-level objects, respecting quoted strings in release notes.
++    static java.util.List<String> objects(String json)throws IOException{
++        java.util.List<String> list=new java.util.ArrayList<>();
++        boolean quoted=false;int depth=0,start=0;
++        for(int i=0;i<json.length();i++){
++            char c=json.charAt(i);
++            if(quoted&&c=='\\'){i++;continue;}
++            if(c=='"'){quoted=!quoted;continue;}
++            if(quoted)continue;
++            if(c=='{'&&depth++==0)start=i;
++            if(c=='}'&&--depth==0)list.add(json.substring(start,i+1));
++        }
++        if(quoted||depth!=0)throw new IOException("Incomplete GitHub response");
++        return list;
++    }
++    static long number(String version){
++        long n=0;String[] parts=version.split("[.]");
++        for(int i=0;i<3;i++)n=n*100000+(i<parts.length?Integer.parseInt(parts[i]):0);
++        return n;
++    }
+     static Release parse(String json,boolean pc)throws IOException{
+-        String tag=field(json,"tag_name");
+-        if(!tag.matches("v[0-9]{1,5}([.][0-9]{1,5}){1,2}"))return null;
+-        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,12,2};
+-        for(int i=0;i<3;i++){int n=i<a.length?Integer.parseInt(a[i]):0;if(n>base[i])break;if(n<base[i]||i==2)return null;}
+-        String file="flowly-"+v+(pc?"-Windows-x64-Setup.exe":".apk");
+-        Matcher m=Pattern.compile("\"name\"\\s*:\\s*\""+Pattern.quote(file)+"\"").matcher(json);
+-        if(!m.find())return null;
+-        String asset=json.substring(m.end(),json.indexOf("\"browser_download_url\"",m.end()));
+-        String h=field(asset,"digest");
+-        if(!h.matches("sha256:[a-f0-9]{64}"))throw new IOException();
+-        return new Release(v,file,h.substring(7));
++        long best=number("2.13");Release found=null;
++        Pattern preview=Pattern.compile("\"(?:draft|prerelease)\"\\s*:\\s*true");
++        Pattern assets=Pattern.compile("\"assets\"\\s*:\\s*\\[");
++        for(String item:objects(json)){
++            if(preview.matcher(item).find())continue;
++            String tag=field(item,"tag_name");
++            if(!tag.matches("v[0-9]{1,5}([.][0-9]{1,5}){1,2}"))continue;
++            String v=tag.substring(1);if(number(v)<=best)continue;
++            String file="flowly-"+v+(pc?"-Windows-x64-Setup.exe":".apk");
++            Matcher m=assets.matcher(item);if(!m.find())continue;
++            for(String asset:objects(item.substring(m.end(),item.length()-1))){
++                if(!asset.contains("\"browser_download_url\"")||!file.equals(field(asset,"name")))continue;
++                String h=field(asset,"digest");
++                if(!h.matches("sha256:[a-f0-9]{64}"))throw new IOException("Missing checksum");
++                found=new Release(v,file,h.substring(7));best=number(v);break;
++            }
++        }
++        return found;
+     }
+     static void copy(InputStream s,OutputStream out,int limit)throws IOException{
+         byte[] b=new byte[65536];int n;while((n=s.read(b))!=-1){if((limit-=n)<0)throw new IOException();out.write(b,0,n);}
+diff --git a/flowly-windows/src/flowly/Setup.java b/flowly-windows/src/flowly/Setup.java
+index 82b4f2b..5c1cdf9 100644
+--- a/flowly-windows/src/flowly/Setup.java
++++ b/flowly-windows/src/flowly/Setup.java
+@@ -9,7 +9,7 @@ import java.util.ArrayList;
+ import static ru.pereliv.flow.App.*;
+ 
+ public final class Setup {
+-    final JFrame window=new JFrame("flowly  ·  2.12.2");
++    final JFrame window=new JFrame("flowly  ·  2.13");
+     final JPanel root=new JPanel(new BorderLayout(0,12));
+     final Path dest;
+     final boolean uninstall;
+@@ -27,7 +27,7 @@ public final class Setup {
+         root.removeAll();busy=step==1;
+         MotionPane pane=new MotionPane();pane.setOpaque(false);root.add(pane);
+         JPanel box=card(surface);pane.add(box);
+-        JLabel brand=label("  flowly    /    2.12.2",16,INK);
++        JLabel brand=label("  flowly    /    2.13",16,INK);
+         brand.setIcon(bunnyIcon(36));App.add(box,brand,0);
+         JPanel art=card(SOFT);pad(art,0,0);
+         Artwork picture=new Artwork(step==1);
+diff --git a/flowly-windows/src/flowly/Welcome.java b/flowly-windows/src/flowly/Welcome.java
+index 9ea119b..27f2fb9 100644
+--- a/flowly-windows/src/flowly/Welcome.java
++++ b/flowly-windows/src/flowly/Welcome.java
+@@ -6,7 +6,7 @@ import java.awt.event.*;
+ import static ru.pereliv.flow.App.*;
+ 
+ final class Welcome extends JComponent {
+-    static final String VERSION="2.12.2";
++    static final String VERSION="2.13";
+     final App app;
+     final JLabel target;
+     long start;
+diff --git a/flowly-windows/tests/ReleaseCheck.java b/flowly-windows/tests/ReleaseCheck.java
+new file mode 100644
+index 0000000..e5f4708
+--- /dev/null
++++ b/flowly-windows/tests/ReleaseCheck.java
+@@ -0,0 +1,15 @@
++package ru.pereliv.flow;
++public class ReleaseCheck {
++    static String item(String v,String suffix,boolean preview){
++        return "{\"tag_name\":\"v"+v+"\",\"draft\":false,\"prerelease\":"+preview+
++            ",\"assets\":[{\"digest\":\"sha256:"+"a".repeat(64)+"\",\"browser_download_url\":\"https://github.com\",\"name\":\"flowly-"+v+suffix+"\"}],\"body\":\"{hello}\"}";
++    }
++    public static void main(String[] args)throws Exception{
++        String exe="-Windows-x64-Setup.exe";
++        String json="["+item("2.14",".apk",false)+","+item("3.0",".apk",true)+","+item("2.14.2",exe,false)+","+item("2.14.1",exe,false)+"]";
++        if(!"2.14.2".equals(Release.parse(json,true).version)||!"2.14".equals(Release.parse(json,false).version))throw new AssertionError();
++        if(Release.parse(item("2.13",".apk",false),false)!=null)throw new AssertionError();
++        if(Release.parse(item("2.14","-unsigned.apk",false),false)!=null)throw new AssertionError();
++        System.out.println("Release selection OK");
++    }
++}
+diff --git a/flowly-windows/tests/ServerCheck.java b/flowly-windows/tests/ServerCheck.java
+index f788ae4..9634042 100644
+--- a/flowly-windows/tests/ServerCheck.java
++++ b/flowly-windows/tests/ServerCheck.java
+@@ -14,7 +14,7 @@ public class ServerCheck {
+  static void run()throws Exception{
+   InetAddress local=Net.adapters().stream().map(InterfaceAddress::getAddress).findFirst().orElseThrow();
+   SwingUtilities.invokeAndWait(()->{
+-   App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",false);App.pref.put("bunnyTour","2.12.2");App.pref.putBoolean("near",false);
++   App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",false);App.pref.put("bunnyTour","2.13");App.pref.putBoolean("near",false);
+    App.appearance();app=new App();app.audio.setSelected(false);
+    f=new Flow(app,true,false,null,"","",null,null,null);app.begin(f);
+    new javax.swing.Timer(160,e->{
