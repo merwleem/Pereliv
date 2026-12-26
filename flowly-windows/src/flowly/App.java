@@ -180,6 +180,7 @@ public final class App extends JFrame {
         add(box,label(f.extended?"Подключить второй монитор?":"Показать основной экран?",23,INK),0);
         add(box,deviceLabel(f.peer,f.link.peerType),15);
         if(f.extended){
+            if(pref.getBoolean("detachVdd",true))add(box,label("После сеанса flowly отключит этот виртуальный экран.",14,FAINT),10);
             add(box,label("На устройстве будут видны окна виртуального экрана.",15,FAINT),12);
             add(box,label(f.sound?"Передаётся весь системный звук ПК.":"Звук выключен.",15,FAINT),4);
         }else add(box,label(f.sound?"Будут видны экран и уведомления. Звук включён.":"Будут видны экран и уведомления. Без звука.",15,FAINT),12);
@@ -539,6 +540,8 @@ public final class App extends JFrame {
         add(b,check("fast","Минимальная задержка видео",true,()->{}),6);
         add(b,check("full","Открывать на весь экран",false,()->{}),6);
         add(b,label("Второй монитор",20,INK),18);
+        add(b,check("monitor60","До 60 кадров/с на втором экране",true,()->{}),8);
+        add(b,check("detachVdd","Отключать VDD после сеанса",true,()->{}),8);
         add(b,label("Драйвер уже в комплекте. В Windows",14,FAINT),8);
         add(b,label("выберите «Расширить» для дисплея VDD.",14,FAINT),2);
         add(b,button("Менеджер мониторов",SOFT,INK,this::monitorManager),10);
@@ -564,7 +567,7 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.12",20,INK),17);
+        add(b,label("Обновления · 2.12.1",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
         add(b,label("О программе",20,INK),18);

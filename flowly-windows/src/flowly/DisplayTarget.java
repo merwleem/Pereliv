@@ -6,6 +6,8 @@ import com.sun.jna.Pointer;
 import com.sun.jna.WString;
 import com.sun.jna.win32.StdCallLibrary;
 import java.awt.Rectangle;
+import com.sun.jna.platform.win32.User32;
+import com.sun.jna.platform.win32.WinDef;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -37,9 +39,11 @@ final class DisplayTarget implements AutoCloseable {
             if(win.EnumDisplaySettingsW(name,number,dm)==0)return null;
             return new Rectangle(dm.getInt(76),dm.getInt(80),dm.getInt(172),dm.getInt(176));
         }
-        boolean configure(WString name,Rectangle r){
+        boolean configure(WString name,Rectangle r){return configure(name,r,0);}
+        boolean configure(WString name,Rectangle r,int hz){
             reset();
-            dm.setInt(72,POSITION|WIDTH|HEIGHT);
+            dm.setInt(72,POSITION|WIDTH|HEIGHT|(hz>0?0x400000:0));
+            if(hz>0)dm.setInt(184,hz);
             dm.setInt(76,r.x);dm.setInt(80,r.y);dm.setInt(172,r.width);dm.setInt(176,r.height);
             return win.ChangeDisplaySettingsExW(name,dm,null,UPDATE_REGISTRY,null)==0;
         }
@@ -116,21 +120,28 @@ final class DisplayTarget implements AutoCloseable {
         if(edge==null||choices.size()!=1)throw new IOException(ENABLE);
         Output choice=choices.get(0);
         Rectangle target=choice.bounds;
-        if(!choice.attached){
+        boolean optimize=App.pref.getBoolean("detachVdd",true)&&width>0&&height>0;
+        int hz=0;
+        if(!choice.attached||optimize){
             Rectangle r=b.mode(choice.name,REGISTRY);
             if(width>0&&height>0){
                 double best=Double.POSITIVE_INFINITY;
+                int cap=new int[]{960,1280,1920}[App.pref.getInt("quality",1)];
                 for(int i=0;i<512;i++){
                     Rectangle candidate=b.mode(choice.name,i);if(candidate==null)break;
                     if(candidate.width<800||candidate.width>1920||candidate.height<480||candidate.height>1200)continue;
-                    double score=Math.abs(Math.log((double)candidate.width*height/(candidate.height*(double)width)))*6+
-                            Math.abs(Math.log(candidate.width/(double)Math.min(width,1920)));
-                    if(score<best){best=score;r=candidate;}
+                    int rate=b.dm.getInt(184);
+                    if(rate<60||b.dm.getInt(168)!=32)continue;
+                    if(choice.attached&&(candidate.width>target.width||candidate.height>target.height||target.x<0||target.y<0))continue;
+                    double score=Math.abs(Math.log((double)candidate.width*height/(candidate.height*(double)width)))*3+
+                            Math.abs(Math.log(candidate.width/(double)Math.min(width,cap)))+(rate==60?0:.05);
+                    if(score<best){best=score;r=candidate;hz=rate;}
                 }
             }
             if(r==null||r.isEmpty())r=b.mode(choice.name,0);
             if(r==null||r.isEmpty())throw new IOException(ENABLE);
-            target=new Rectangle(edge.x+edge.width,edge.y,r.width,r.height);
+            if(!choice.attached)target=new Rectangle(edge.x+edge.width,edge.y,r.width,r.height);
+            else if(hz>0)target=new Rectangle(choice.bounds.x,choice.bounds.y,r.width,r.height);
         }
         for(Rectangle r:desktop)if(r!=choice.bounds&&r.intersects(target))throw new IOException(ENABLE);
         DisplayTarget result=new DisplayTarget(choice,target,!choice.attached);
@@ -138,10 +149,18 @@ final class DisplayTarget implements AutoCloseable {
         current=result;
         boolean ready=false;
         try{
+            if(!result.attachedHere&&!target.equals(choice.bounds)){
+                Output before=b.output(choice.index);
+                if(!choice.matches(before)||!choice.bounds.equals(before.bounds))throw new IOException(ENABLE);
+                if(!b.configure(choice.name,target,hz))target.setBounds(choice.bounds);
+                else result.changed=true;
+            }
             if(result.attachedHere){
                 Output before=b.output(choice.index);
-                if(!choice.matches(before)||before.attached||!b.configure(choice.name,target))throw new IOException(ENABLE);
+                if(!choice.matches(before)||before.attached||!(b.configure(choice.name,target,hz)||b.configure(choice.name,target)))throw new IOException(ENABLE);
                 result.changed=true;
+            }
+            if(result.changed){
                 for(int attempt=0;attempt<24&&!result.valid();attempt++){
                     try{Thread.sleep(100);}catch(InterruptedException ex){
                         Thread.currentThread().interrupt();throw new IOException(ENABLE,ex);
@@ -149,15 +168,69 @@ final class DisplayTarget implements AutoCloseable {
                 }
             }
             if(!result.valid())throw new IOException(ENABLE);
-            ready=true;
+            result.started=true;ready=true;
             return result;
         }finally{if(!ready)result.close();}
     }
-    private boolean changed;
+    private boolean changed,started;
+    private final boolean disconnect=App.pref.getBoolean("detachVdd",true);
+    private boolean otherScreen(){
+        Buffers b=buffers.get();
+        for(int i=0;;i++){
+            Output o=b.output(i);if(o==null)return false;
+            if(!o.name.equals(output.name)&&o.attached&&o.bounds!=null&&!o.bounds.isEmpty()&&!o.bounds.intersects(area))return true;
+        }
+    }
+    private void detach(){
+        Buffers b=buffers.get();
+        if(!valid()||!otherScreen())return;
+        // Keep a list only of visible windows on this VDD. Let Windows migrate
+        // them first, then recover any still stranded outside the remaining desktop.
+        User32 u=User32.INSTANCE;
+        ArrayList<WinDef.HWND> windows=new ArrayList<>();
+        u.EnumWindows((h,unused)->{
+            WinDef.RECT r=new WinDef.RECT();
+            if(u.IsWindowVisible(h)&&u.GetWindowRect(h,r)&&r.right>r.left&&r.bottom>r.top
+                    &&area.contains((r.left+r.right)/2,(r.top+r.bottom)/2))windows.add(h);
+            return true;
+        },null);
+        if(!valid())return;
+        if(!b.configure(output.name,new Rectangle())&&valid()){
+            b.configure(output.name,new Rectangle(area.x,area.y,0,0));
+        }
+        for(int i=0;i<20&&b.mode(output.name,CURRENT)!=null;i++){
+            try{Thread.sleep(50);}catch(InterruptedException e){Thread.currentThread().interrupt();break;}
+        }
+        ArrayList<Rectangle> remaining=new ArrayList<>();
+        for(int i=0;;i++){
+            Output o=b.output(i);if(o==null)break;
+            if(!o.attached||o.bounds==null)continue;
+            if(o.name.equals(output.name)||area.intersects(o.bounds))return;
+            remaining.add(o.bounds);
+        }
+        if(remaining.isEmpty())return;
+        int offset=20;
+        for(WinDef.HWND h:windows){
+            WinDef.RECT r=new WinDef.RECT();
+            if(!u.IsWindowVisible(h)||!u.GetWindowRect(h,r)||!area.contains((r.left+r.right)/2,(r.top+r.bottom)/2))continue;
+            if(remaining.stream().anyMatch(screen->screen.intersects(r.getBounds())))continue;
+            u.SetWindowPos(h,null,offset,offset,0,0,0x4015); // async, no resize, no focus or Z-order change
+            offset=offset%140+20;
+        }
+    }
     boolean valid(){
         if(closed)return false;
         Output now=buffers.get().output(output.index);
         return output.matches(now)&&now.attached&&area.equals(now.bounds);
+    }
+    // Avoid re-enumerating all child monitors on every packet. Still validate
+    // adapter identity, primary flag and exact capture bounds for each frame.
+    boolean canStream(){
+        if(closed)return false;
+        Buffers b=buffers.get();
+        if(!b.device(null,output.index)||(b.dd.getInt(324)&(PRIMARY|ATTACHED|MIRROR_DRIVER))!=ATTACHED)return false;
+        return output.name.toString().equals(b.dd.getWideString(4))&&output.key.equals(b.dd.getWideString(584))
+                &&(b.virtual()||valid())&&area.equals(b.mode(output.name,CURRENT));
     }
     void move(int x,int y){
         if(!area.contains(x,y)||win.SetPhysicalCursorPos(x,y)==0)
@@ -167,8 +240,8 @@ final class DisplayTarget implements AutoCloseable {
         synchronized(DisplayTarget.class){
             if(closed)return;
             try{
-                // Leave existing screens and any manual changes made during the session alone.
-                if(changed&&valid())buffers.get().configure(output.name,new Rectangle());
+                // Only detach our verified, non-primary VDD. Never disable a physical adapter.
+                if(changed||(started&&disconnect))detach();
             }finally{
                 closed=true;
                 if(current==this)current=null;

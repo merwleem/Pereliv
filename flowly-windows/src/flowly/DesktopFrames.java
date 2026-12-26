@@ -53,7 +53,9 @@ final class DesktopFrames implements AutoCloseable {
         g.GdiFlush();
         bits.read(0,((DataBufferInt)image.getRaster().getDataBuffer()).getData(),0,w*h);
         data.reset();
-        if(!ImageIO.write(image,"jpg",data))throw new IOException("JPEG unavailable");
+        try(var out=new javax.imageio.stream.MemoryCacheImageOutputStream(data)){
+            if(!ImageIO.write(image,"jpg",out))throw new IOException("JPEG unavailable");
+        }
         return data.toByteArray();
     }
     public void close(){
