@@ -18,12 +18,12 @@ jobs:
       - id: apply
         run: |
           if [ -f monitor.patch ]; then
-            echo '324b962305d0cded4e66b96413a584381e31dbf22c738a45eb69a3a0ca78dc28  monitor.patch' | sha256sum -c -
+            echo '8f9e107537dcb5c269810ec0f40f85eea2d53ecf3d5e30ac8d6df238c9839d0e  monitor.patch' | sha256sum -c -
             git apply --index --whitespace=nowarn monitor.patch
             git rm monitor.patch
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git commit -m 'flowly 2.13 · Устройства рядом, системный курсор, до 120 FPS и раздельный поиск обновлений' -m 'Co-authored-by: Codex <codex@openai.com>'
+            git commit -m 'Включать режим Расширить при подключении второго монитора' -m 'Co-authored-by: Codex <codex@openai.com>'
             git push origin HEAD:main
           fi
           echo "rev=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
