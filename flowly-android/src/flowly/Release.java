@@ -14,8 +14,8 @@ final class Release {
             URL u=new URL(url);String host=u.getHost();
             if(!u.getProtocol().equals("https")||!(host.equals("github.com")||host.equals("api.github.com")||host.endsWith(".githubusercontent.com")))throw new IOException();
             HttpURLConnection c=(HttpURLConnection)u.openConnection();
-            c.setRequestProperty("User-Agent","flowly/2.12");c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(10000);c.setReadTimeout(25000);
+            c.setRequestProperty("User-Agent","flowly/2.13");c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);c.setConnectTimeout(10000);c.setReadTimeout(25000);
             int code=c.getResponseCode();
             if(code==200)return c.getInputStream();
             if(code<300||code>=400){c.disconnect();throw new IOException("GitHub "+code);}
@@ -29,23 +29,50 @@ final class Release {
     }
     static Release latest(boolean pc)throws Exception{
         ByteArrayOutputStream buf=new ByteArrayOutputStream();
-        try(InputStream s=get("https://api.github.com/repos/merwleem/flowly/releases/latest")){
-            copy(s,buf,2097152);
+        try(InputStream s=get("https://api.github.com/repos/merwleem/flowly/releases?per_page=50")){
+            copy(s,buf,8388608);
         }
         return parse(buf.toString("UTF-8"),pc);
     }
+    // Split only top-level objects, respecting quoted strings in release notes.
+    static java.util.List<String> objects(String json)throws IOException{
+        java.util.List<String> list=new java.util.ArrayList<>();
+        boolean quoted=false;int depth=0,start=0;
+        for(int i=0;i<json.length();i++){
+            char c=json.charAt(i);
+            if(quoted&&c=='\\'){i++;continue;}
+            if(c=='"'){quoted=!quoted;continue;}
+            if(quoted)continue;
+            if(c=='{'&&depth++==0)start=i;
+            if(c=='}'&&--depth==0)list.add(json.substring(start,i+1));
+        }
+        if(quoted||depth!=0)throw new IOException("Incomplete GitHub response");
+        return list;
+    }
+    static long number(String version){
+        long n=0;String[] parts=version.split("[.]");
+        for(int i=0;i<3;i++)n=n*100000+(i<parts.length?Integer.parseInt(parts[i]):0);
+        return n;
+    }
     static Release parse(String json,boolean pc)throws IOException{
-        String tag=field(json,"tag_name");
-        if(!tag.matches("v[0-9]{1,5}([.][0-9]{1,5}){1,2}"))return null;
-        String v=tag.substring(1);String[] a=v.split("[.]");int[] base={2,12,0};
-        for(int i=0;i<3;i++){int n=i<a.length?Integer.parseInt(a[i]):0;if(n>base[i])break;if(n<base[i]||i==2)return null;}
-        String file="flowly-"+v+(pc?"-Windows-x64-Setup.exe":".apk");
-        Matcher m=Pattern.compile("\"name\"\\s*:\\s*\""+Pattern.quote(file)+"\"").matcher(json);
-        if(!m.find())return null;
-        String asset=json.substring(m.end(),json.indexOf("\"browser_download_url\"",m.end()));
-        String h=field(asset,"digest");
-        if(!h.matches("sha256:[a-f0-9]{64}"))throw new IOException();
-        return new Release(v,file,h.substring(7));
+        long best=number("2.13");Release found=null;
+        Pattern preview=Pattern.compile("\"(?:draft|prerelease)\"\\s*:\\s*true");
+        Pattern assets=Pattern.compile("\"assets\"\\s*:\\s*\\[");
+        for(String item:objects(json)){
+            if(preview.matcher(item).find())continue;
+            String tag=field(item,"tag_name");
+            if(!tag.matches("v[0-9]{1,5}([.][0-9]{1,5}){1,2}"))continue;
+            String v=tag.substring(1);if(number(v)<=best)continue;
+            String file="flowly-"+v+(pc?"-Windows-x64-Setup.exe":".apk");
+            Matcher m=assets.matcher(item);if(!m.find())continue;
+            for(String asset:objects(item.substring(m.end(),item.length()-1))){
+                if(!asset.contains("\"browser_download_url\"")||!file.equals(field(asset,"name")))continue;
+                String h=field(asset,"digest");
+                if(!h.matches("sha256:[a-f0-9]{64}"))throw new IOException("Missing checksum");
+                found=new Release(v,file,h.substring(7));best=number(v);break;
+            }
+        }
+        return found;
     }
     static void copy(InputStream s,OutputStream out,int limit)throws IOException{
         byte[] b=new byte[65536];int n;while((n=s.read(b))!=-1){if((limit-=n)<0)throw new IOException();out.write(b,0,n);}

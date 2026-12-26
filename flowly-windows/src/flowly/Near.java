@@ -11,7 +11,7 @@ final class Near implements AutoCloseable {
         long seen;
         Peer(String i,String n,String k,String b){beacon=b;ip=i;name=n;kind=k;seen=System.nanoTime();}
     }
-    interface Events {void changed();void invite(Peer p,String token);}
+    interface Events {void changed();void invite(Peer p,String token);default void trusted(DatagramPacket d){}}
     final Map<String,Peer> peers=new ConcurrentHashMap<>();
     final String id,kind,name;
     final Events events;
@@ -31,6 +31,20 @@ final class Near implements AutoCloseable {
     }
     Near(String id,String name,String kind,Events e){this.id=id;this.name=name.replaceAll("[|\\p{C}]"," ").trim();this.kind=kind;events=e;run(this::listen);}
     public void close(){stopped=true;DatagramSocket s=socket;if(s!=null)s.close();}
+    final Map<String,String> waiting=new ConcurrentHashMap<>();
+    void request(String ip,Runnable timeout){
+        String id=token();
+        if(waiting.putIfAbsent(ip,id)!=null)return;
+        run(()->{
+            try{
+                for(int i=0;i<10&&!stopped&&id.equals(waiting.get(ip));i++){
+                    try{emit(InetAddress.getByName(ip),"R");}catch(Exception ignored){}
+                    Thread.sleep(500);
+                }
+            }catch(InterruptedException ignored){}
+            if(waiting.remove(ip,id)&&!stopped)timeout.run();
+        });
+    }
     void send(String ip,String data){
         run(()->{for(int i=0;i<3&&!stopped;i++)try{emit(InetAddress.getByName(ip),data);Thread.sleep(260);}catch(Exception ignored){}});
     }
@@ -60,7 +74,11 @@ final class Near implements AutoCloseable {
                 DatagramPacket d=new DatagramPacket(buf,buf.length);
                 try{s.receive(d);}catch(SocketTimeoutException timeout){continue;}
                 InetAddress a=d.getAddress();
-                if(d.getPort()!=PORT||!(a instanceof Inet4Address)||!(a.isSiteLocalAddress()||a.isLinkLocalAddress()))continue;
+                if(!(a instanceof Inet4Address)||!(a.isSiteLocalAddress()||a.isLinkLocalAddress()))continue;
+                if(d.getLength()==60&&buf[0]==0x50&&buf[1]==0x54){
+                    events.trusted(d);continue;
+                }
+                if(d.getPort()!=PORT)continue;
                 String[] x=new String(buf,0,d.getLength(),StandardCharsets.UTF_8).split("[|]",-1);
                 if(x.length!=5||!x[0].equals("PL22")||pointsTo(x[1],id)||!x[1].matches("[a-f0-9]{32}")||!x[2].matches("pc|phone|tablet")||x[3].isEmpty()||x[3].length()>64||x[3].matches(".*[\\p{C}<>].*"))continue;
                 String ip=a.getHostAddress();
@@ -69,10 +87,12 @@ final class Near implements AutoCloseable {
                 if(old==null||!p.beacon.equals(old.beacon)||!p.name.equals(old.name)||!p.kind.equals(old.kind)){
                     events.changed();try{emit(a,"H");}catch(Exception ignored){}
                 }
+                if(x[4].equals("A")||x[4].matches("[a-f0-9]{32}"))waiting.remove(ip);
+                if(x[4].equals("R"))try{emit(a,"A");}catch(Exception ignored){}
                 if(x[4].matches("R|[a-f0-9]{32}")){
                     String k=ip+"|"+(x[4].equals("R")?"request":"offer");
                     long received=System.nanoTime();
-                    recent.values().removeIf(t->received-t>1500000000L);
+                    recent.values().removeIf(t->received-t>5500000000L);
                     if(recent.containsKey(k)||recent.size()>=64)continue;
                     recent.put(k,received);events.invite(p,x[4]);
                 }

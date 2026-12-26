@@ -76,7 +76,7 @@ public final class MonitorActivity extends Activity implements SurfaceHolder.Cal
         ((View)status.getParent()).setVisibility(session.awaitingPicture?View.VISIBLE:View.GONE);
     }
     @Override public void surfaceCreated(SurfaceHolder holder){
-        if(valid()){session.attach(holder.getSurface());ready();}
+        if(valid()){session.attach(holder.getSurface());if(Build.VERSION.SDK_INT>=30&&session.extended)try{holder.getSurface().setFrameRate(120f,Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);}catch(RuntimeException ignored){}ready();}
     }
     @Override public void surfaceChanged(SurfaceHolder h,int f,int w,int height){surfaceCreated(h);}
     @Override public void surfaceDestroyed(SurfaceHolder h){

@@ -469,7 +469,7 @@ public final class MainActivity extends Activity implements Session.Ui {
     private void tourStep(int i){
         String[] titles={"Привет! Я зайчик flowly","Покажем экран?","А ещё можно отправлять файлы"};
         String[] tips={"Открой flowly на обоих устройствах и подключи их к одной сети Wi-Fi. Выбери второе устройство в списке рядом.",
-            "Нажми «Показать экран». На втором устройстве выбери «Смотреть экран» и введи код. Управление разрешай только тем, кому доверяешь.",
+            "Выбери устройство в одной сети или нажми «Создать код». На втором устройстве выбери «Ввести код». Управление разрешай только тем, кому доверяешь.",
             "Открой «Файлы», выбери фото или документ и передай код получателю. Чтобы снова увидеть подсказки, нажми на зайчика вверху."};
         tour=sheet("Знакомство  ·  "+(i+1)+" из 3","",(dlg,col)->{
             Bunny guide=new Bunny(true);
@@ -1022,13 +1022,11 @@ public final class MainActivity extends Activity implements Session.Ui {
         SpannableString h=new SpannableString(main);
         h.setSpan(new ForegroundColorSpan(primary),11,main.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         TextView head=text(h,wide?50:39,ink,800);head.setLineSpacing(-d(2),1f);add(left,head,wide?24:14);
-        if(wide)add(right,text("Что делаем?",26,ink,650),0);
-        add(right,role(true),wide?20:16);add(right,role(false),5);
-        LinearLayout hint=row();hint.setGravity(Gravity.CENTER);pad(hint,4,8);
-        icon(hint,Art.WIFI,muted,20);space(hint,8);
-        hint.addView(center("Одна сеть Wi-Fi или точка доступа",14,muted,450));
-        add(right,hint,7);nearPanel(right);
+        nearPanel(right);
         add(right,option(Art.TV,"Доверенные устройства",Standby.running!=null?"Ожидание включено":"Быстрый показ без повторного кода",true,true,()->go(DEVICES)),12);
+        section(right,"Подключение по коду",18);
+        add(right,button("Создать код",Art.CAST,soft,ink,this::send),6);
+        add(right,button("Ввести код",Art.KEYS,soft,ink,this::entry),5);
     }
     private void go(int where){
         page=where;redraw();
@@ -1345,7 +1343,7 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
     void nearPanel(LinearLayout col){
         if(!prefs.getBoolean("near",true))return;
-        section(col,"Устройства рядом",14);nearbyList=column();add(col,nearbyList,4);renderNear();
+        section(col,"Устройства в одной сети",10);nearbyList=column();add(col,nearbyList,4);renderNear();
     }
     void renderNear(){
         if(nearbyList==null||near==null||Session.active!=null||(page!=HOME&&page!=DEVICES))return;
@@ -1367,7 +1365,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             }
             add(nearbyList,option(deviceIcon(p.kind),p.name,p.ip,true,true,()->sheet(p.name,p.ip,(dlg,col)->{
                 add(col,button("Показать мой экран",Art.CAST,primary,onPrimary,()->{dlg.dismiss();connectNear(p,true,"");}),12);
-                add(col,button("Запросить экран",Art.SCREEN,soft,ink,()->{dlg.dismiss();if(near!=null){near.send(p.ip,"R");toast("Запрос отправлен");}}),6);
+                add(col,button("Запросить экран",Art.SCREEN,soft,ink,()->{dlg.dismiss();if(near!=null){near.request(p.ip,()->handler.post(()->{if(resumed&&Session.active==null)toast("Нет ответа. Проверьте видимость ПК в сети или введите код.");}));toast("Запрос отправлен");}}),6);
             })),5);
         }
         if(nearbyList.getChildCount()==0)add(nearbyList,text(shown.isEmpty()?"Ищем устройства в Wi-Fi…":"Знакомые устройства в списке ниже.",14,muted,450),5);
@@ -1384,10 +1382,11 @@ public final class MainActivity extends Activity implements Session.Ui {
     void update(boolean manual){
         if(checking)return;checking=true;
         if(manual)toast("Проверяем GitHub…");
-        prefs.edit().putLong("updateTime",System.currentTimeMillis()).apply();
+
         Lan.work("update",()->{
             try{
                 Release r=Release.latest(false);
+                prefs.edit().putLong("updateTime",System.currentTimeMillis()).apply();
                 if(r==null){if(manual)handler.post(()->toast("Новых версий нет"));return;}
                 android.net.Uri uri=Inbox.create(this,r.filename);
                 java.io.File file=Inbox.items.get(uri);r.download(file);
@@ -1404,6 +1403,7 @@ public final class MainActivity extends Activity implements Session.Ui {
                         ()->openDocument(uri,"application/vnd.android.package-archive"));
                 });
             }catch(Exception e){
+                prefs.edit().putLong("updateTime",System.currentTimeMillis()-20700000L).apply();
                 if(manual)handler.post(()->{
                     if(!resumed||isFinishing()||isDestroyed())return;
                     updatePrompt("Не удалось обновить flowly",
@@ -1504,7 +1504,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
         section(right,"О программе",20);
         add(right,option(Art.INFO,"О flowly","Версия, лицензии и сертификат",true,true,this::about),8);
-        add(right,center("flowly  ·  2.12",14,muted,450),24);
+        add(right,center("flowly  ·  2.13",14,muted,450),24);
         TextView credit=center("developed by merwleem :P",14,primary,500);
         credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
         credit.setMinHeight(d(48));
@@ -1552,7 +1552,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         }catch(Exception e){toast("Не удалось прочитать сертификат приложения");}
     }
     private void about(){
-        sheet("О программе","flowly 2.12  ·  Android\nРазработчик — merwleem",(dlg,col)->{
+        sheet("О программе","flowly 2.13  ·  Android\nРазработчик — merwleem",(dlg,col)->{
             add(col,button("Сертификат APK",Art.LOCK,primary,onPrimary,this::certificate),18);
             section(col,"Лицензии и уведомления",20);
             add(col,option(Art.PALETTE,"Material Components 1.13.0","Color Utilities · Apache 2.0",true,false,
@@ -1649,7 +1649,7 @@ public final class MainActivity extends Activity implements Session.Ui {
     private void error(String msg){pinError.setText(msg);pinError.setVisibility(View.VISIBLE);pinError.announceForAccessibility(msg);}
     private void joinPage(){
         scaffold(false,true);
-        title("Введите код","На другом устройстве нажмите «Показать экран». Введите здесь шесть цифр.",Art.KEYS);
+        title("Введите код","На другом устройстве нажмите «Создать код». Введите здесь шесть цифр.",Art.KEYS);
         LinearLayout card=column();pad(card,16,19);card.setBackground(round(soft,30));
         add(card,text("Код подключения",15,ink,600),0);
         pin=new Art.Pin(this,dark?tonal:0xffffffff,ink,primary);
@@ -1699,7 +1699,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             title(s.joined?"Подключено":"Приглашаем «"+s.peer+"»",s.joined?"Откройте «flowly» на принимающем устройстве.":"На втором устройстве должно быть включено ожидание в одной сети Wi-Fi.",Art.CAST);
             add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),16);return;
         }
-        title("Код подключения","На втором устройстве выберите «Смотреть экран» и введите этот код.",Art.CAST);
+        title("Код подключения","На втором устройстве выберите «Ввести код» и введите этот код.",Art.CAST);
         LinearLayout card=column();pad(card,14,22);card.setBackground(round(tonal,34));
         TextView code=center(s.pin.substring(0,3)+" "+s.pin.substring(3),54,onTonal,700);
         code.setTextDirection(View.TEXT_DIRECTION_LTR);code.setLetterSpacing(.035f);code.setSingleLine();
@@ -1943,8 +1943,8 @@ public final class MainActivity extends Activity implements Session.Ui {
     private void guide(){
         scaffold(false,false);
         title("Как подключиться","Установите «flowly» на оба устройства. Подключите их к одной сети Wi-Fi или раздайте Wi-Fi с телефона.",Art.HELP);
-        add(right,note(Art.CAST,"На устройстве, экран которого хотите передать, нажмите «Показать экран».",onTonal,tonal),wide?0:22);
-        add(right,note(Art.KEYS,"На втором устройстве нажмите «Смотреть экран» и введите код. Если поиск не сработал, укажите IP с экрана кода.",ink,soft),7);
+        add(right,note(Art.CAST,"На устройстве, экран которого хотите передать, нажмите «Создать код».",onTonal,tonal),wide?0:22);
+        add(right,note(Art.KEYS,"На втором устройстве нажмите «Ввести код» и введите код. Если поиск не сработал, укажите IP с экрана кода.",ink,soft),7);
         add(right,note(Art.CHECK,"Сверьте имя, выберите «Только показ» или «Показ и управление» и разрешите захват экрана в Android.",onGreen,green),7);
         add(right,note(Art.ROTATE,"Коснитесь видео, чтобы открыть меню. Кнопка поворота меняет ориентацию просмотра.",ink,soft),7);
         add(right,note(Art.TOUCH,"Для управления заранее включите службу в настройках передающего устройства. На принимающем нажмите значок касания. В альбомном режиме кнопки размещаются на свободном поле.",onTonal,tonal),7);
@@ -1979,7 +1979,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             public void surfaceCreated(SurfaceHolder holder){
                 s.attach(holder.getSurface());
                 if(Build.VERSION.SDK_INT>=30)try{
-                    s.surface.setFrameRate(60f,Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+                    s.surface.setFrameRate(s.extended?120f:60f,Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
                 }catch(RuntimeException ignored){}
             }
             public void surfaceChanged(SurfaceHolder holder,int f,int w,int h){s.attach(holder.getSurface());}

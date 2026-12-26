@@ -1,4 +1,4 @@
-flowly 2.12.2 • merwleem
+flowly 2.13 • merwleem
 https://github.com/merwleem/flowly
 Сторонние компоненты сохраняют лицензии своих авторов. В меню доступны тексты лицензий. Документы для отдельных модулей Java находятся в папке runtime/legal.
 

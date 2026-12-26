@@ -14,7 +14,7 @@ public class ServerCheck {
  static void run()throws Exception{
   InetAddress local=Net.adapters().stream().map(InterfaceAddress::getAddress).findFirst().orElseThrow();
   SwingUtilities.invokeAndWait(()->{
-   App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",false);App.pref.put("bunnyTour","2.12.2");App.pref.putBoolean("near",false);
+   App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",false);App.pref.put("bunnyTour","2.13");App.pref.putBoolean("near",false);
    App.appearance();app=new App();app.audio.setSelected(false);
    f=new Flow(app,true,false,null,"","",null,null,null);app.begin(f);
    new javax.swing.Timer(160,e->{

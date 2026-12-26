@@ -17,6 +17,7 @@ final class DesktopFrames implements AutoCloseable {
         int SetStretchBltMode(Pointer dc,int mode);
         int BitBlt(Pointer dst,int x,int y,int w,int h,Pointer src,int sx,int sy,int op);
         int StretchBlt(Pointer dst,int x,int y,int w,int h,Pointer src,int sx,int sy,int sw,int sh,int op);
+        int GetObjectW(Pointer obj,int size,Pointer data);
         int GetDeviceCaps(Pointer dc,int index);
         int GdiFlush();
         int DeleteDC(Pointer dc);
@@ -51,16 +52,45 @@ final class DesktopFrames implements AutoCloseable {
         }finally{if(!ok)close();}
     }
     interface Cursor extends StdCallLibrary {
+        int GetCursorInfo(Pointer info);
+        int GetIconInfo(Pointer icon,Pointer info);
+        int DrawIconEx(Pointer dc,int x,int y,Pointer icon,int w,int h,int step,Pointer brush,int flags);
         int GetPhysicalCursorPos(Pointer point);
     }
     private static final Cursor cursor=Native.load("user32",Cursor.class);
     private final Memory ci=new Memory(24);
+    private final Memory iconInfo=new Memory(32),bitmap=new Memory(32);
+    private Pointer lastIcon;
+    private int hotX,hotY,iconW,iconH;
+    private boolean systemCursor(int x,int y){
+        ci.setInt(0,24);
+        if(cursor.GetCursorInfo(ci)==0||(ci.getInt(4)&1)==0)return false;
+        Pointer icon=ci.getPointer(8);
+        if(icon==null)return false;
+        if(!icon.equals(lastIcon)){
+            if(cursor.GetIconInfo(icon,iconInfo)==0)return false;
+            Pointer mask=iconInfo.getPointer(16),color=iconInfo.getPointer(24);
+            try{
+                if(g.GetObjectW(color==null?mask:color,32,bitmap)==0)return false;
+                iconW=Math.max(1,bitmap.getInt(4)*w/sw);
+                iconH=Math.max(1,bitmap.getInt(8)*h/sh/(color==null?2:1));
+                hotX=iconInfo.getInt(4)*w/sw;hotY=iconInfo.getInt(8)*h/sh;
+                lastIcon=icon;
+            }finally{
+                if(mask!=null)g.DeleteObject(mask);
+                if(color!=null)g.DeleteObject(color);
+            }
+        }
+        boolean ok=cursor.DrawIconEx(buffer,x-hotX,y-hotY,icon,iconW,iconH,0,null,3)!=0;
+        g.GdiFlush();return ok;
+    }
     private void overlay(java.awt.Rectangle area){
         if(area==null)return;
         if(cursor.GetPhysicalCursorPos(ci)==0)return;
         int x=ci.getInt(0),y=ci.getInt(4);
         if(!area.contains(x,y))return;
         int px=(x-area.x)*w/sw,py=(y-area.y)*h/sh;
+        if(systemCursor(px,py))return;
         // A high-contrast software pointer also works with touch suppression,
         // driver cursors and scaled desktops. Its tip marks the physical position.
         for(int j=0;j<25&&py+j<h;j++){
@@ -93,7 +123,7 @@ final class DesktopFrames implements AutoCloseable {
         return data.toByteArray();
     }
     public void close(){
-        ci.close();
+        ci.close();iconInfo.close();bitmap.close();
         if(previous!=null)g.SelectObject(buffer,previous);
         if(dib!=null)g.DeleteObject(dib);
         if(buffer!=null)g.DeleteDC(buffer);

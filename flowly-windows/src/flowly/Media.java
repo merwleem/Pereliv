@@ -140,7 +140,7 @@ final class Media {
         if(f.adaptive)limit=Math.min(limit,Math.max(640,f.clientWidth));
         double ratio=Math.min(Math.sqrt(2304000.0/sw/sh),Math.min(1,limit/(double)Math.max(sw,sh)));
         width=Math.max(32,(int)(sw*ratio)/2*2);height=Math.max(32,(int)(sh*ratio)/2*2);
-        target=f.extended&&App.pref.getBoolean("monitor60",true)?60:new int[]{60,30,20,45}[App.pref.getInt("fps",0)];
+        target=f.extended&&App.monitorFPS()>0?App.monitorFPS():new int[]{60,30,20,45}[App.pref.getInt("fps",0)];
         if(f.sound)work(()->Loopback.capture(f));
         if(f.adaptive){
             f.lastPaint=System.nanoTime();
@@ -254,7 +254,7 @@ final class Media {
             "-offset_x",Integer.toString(area.x),"-offset_y",Integer.toString(area.y),"-video_size",sw+"x"+sh,"-i","desktop","-vf",scale);
         if(jpeg)Collections.addAll(cmd,"-an","-fps_mode","passthrough","-c:v","mjpeg","-threads","2","-q:v","6","-pix_fmt","yuvj420p","-flush_packets","1","-f","mjpeg","pipe:1");
         else Collections.addAll(cmd,"-an","-fps_mode","passthrough","-c:v","libx264","-profile:v","baseline",
-            "-threads","4","-preset","ultrafast","-tune","zerolatency","-crf",target>=45?"25":"23","-maxrate",width>1500?"11M":"7M","-bufsize",f.extended?"750k":"2M",
+            "-threads","4","-preset","ultrafast","-tune","zerolatency","-crf",target>=45?"25":"23","-maxrate",target>60?(width>1500?"18M":"12M"):(width>1500?"11M":"7M"),"-bufsize",f.extended?"750k":"2M",
             "-x264-params","aud=1:repeat-headers=1:keyint="+Math.max(10,target/2)+":scenecut=0:bframes=0",
             "-flush_packets","1","-f","h264","pipe:1");
         Pipes api=raw?com.sun.jna.Native.load("kernel32",Pipes.class):null;

@@ -111,6 +111,8 @@ final class Trusted {
                     next=now+1200;
                     for(InetAddress target:targets)try{
                         socket.send(new DatagramPacket(request,request.length,target,PORT));
+                        if(!s.route.isEmpty()&&target.getHostAddress().equals(s.route))
+                            socket.send(new DatagramPacket(request,request.length,target,Near.PORT));
                     }catch(IOException ignored){}
                 }
                 DatagramPacket reply=new DatagramPacket(new byte[61],61);

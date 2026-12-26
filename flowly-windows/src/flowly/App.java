@@ -28,7 +28,7 @@ public final class App extends JFrame {
     volatile Flow job;
     boolean max,listening;
     int tab;
-    DatagramSocket listener;
+    volatile DatagramSocket listener;
     final Map<Path,Long> seen=new ConcurrentHashMap<>();
     static Font font(int n,boolean bold){return new Font("Segoe UI",bold?Font.BOLD:Font.PLAIN,n);}
     static JLabel label(String s,int size,Color c){
@@ -223,7 +223,7 @@ public final class App extends JFrame {
         audio.setSelected(pref.getBoolean("audio",false));
         audio.addActionListener(e->pref.putBoolean("audio",audio.isSelected()));
         discover();home(0);setVisible(true);
-        if(pref.getBoolean("listen",true)&&!Net.devices().isEmpty())startStandby();
+        if(pref.getBoolean("listen",true))startStandby();
         new Welcome(this,brand).begin();
         new javax.swing.Timer(21600000,e->{if(pref.getBoolean("updates",true)&&job==null)update(false);}).start();
     }
@@ -251,14 +251,15 @@ public final class App extends JFrame {
         add(a,label(files?"С компьютера на телефон":"Откройте «flowly» на втором устройстве",15,FAINT),6);
         Artwork hero=new Artwork(files);add(a,hero,10);
         if(!files)add(a,audio,10);
-        add(a,button(files?"Выбрать файл":"Создать код",PURPLE,onPrimary,()->offer(files)),16);
+        add(a,button(files?"Выбрать файл":"Создать код",files?PURPLE:surface,files?onPrimary:INK,()->offer(files)),16);
         JLabel address=label("IP   "+ips(),13,FAINT);
         address.setToolTipText(address.getText());add(a,address,12);
-        add(b,label(files?"Получить файл":"Смотреть экран",27,INK),0);
+        if(!files&&near!=null)nearby(b,152);
+        add(b,label(files?"Получить файл":"Подключение по коду",files?27:16,files?INK:FAINT),files?0:15);
         add(b,label("Введите шесть цифр со второго устройства",15,FAINT),7);
         add(b,pin,16);add(b,ip,9);
-        add(b,button(files?"Получить по коду":"Подключиться",LIME,INK,this::join),16);
-        if(!files&&near!=null)nearby(b,99);else add(b,label("Телефон и ПК должны быть в одной сети.",14,FAINT),24);
+        add(b,button(files?"Получить по коду":"Подключиться по коду",files?LIME:SOFT,INK,this::join),16);
+        if(files||near==null)add(b,label("Телефон и ПК должны быть в одной сети.",14,FAINT),24);
         if(files||near==null)add(b,label(files?"Сохранение в выбранную папку":"Для мыши выберите «Показ и управление»",14,FAINT),5);
         refresh();
     }
@@ -540,7 +541,10 @@ public final class App extends JFrame {
         add(b,check("fast","Минимальная задержка видео",true,()->{}),6);
         add(b,check("full","Открывать на весь экран",false,()->{}),6);
         add(b,label("Второй монитор",20,INK),18);
-        add(b,check("monitor60","До 60 кадров/с на втором экране",true,()->{}),8);
+        JComboBox<String> monitorRate=new JComboBox<>(new String[]{"Как при повторе","60 кадр/с","90 кадр/с","120 кадр/с"});
+        monitorRate.setSelectedIndex(monitorRateIndex());
+        monitorRate.addActionListener(e->pref.putInt("monitorRate",monitorRate.getSelectedIndex()));
+        add(b,monitorRate,8);
         add(b,check("detachVdd","Отключать VDD после сеанса",true,()->{}),8);
         add(b,label("Драйвер уже в комплекте. В Windows",14,FAINT),8);
         add(b,label("выберите «Расширить» для дисплея VDD.",14,FAINT),2);
@@ -567,7 +571,7 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.12.2",20,INK),17);
+        add(b,label("Обновления · 2.13",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
         add(b,label("О программе",20,INK),18);
@@ -581,8 +585,14 @@ public final class App extends JFrame {
         if(!pref.getBoolean("near",true))return;
         near=new Near(Net.id(),Net.name,"pc",new Near.Events(){
             public void changed(){SwingUtilities.invokeLater(()->renderNear());}
+            public void trusted(DatagramPacket packet){
+                DatagramSocket active=listener;
+                if(active!=null&&!active.isClosed())trustedRequest(active,packet);
+            }
             public void invite(Near.Peer p,String key){SwingUtilities.invokeLater(()->{
                 if(near==null||job!=null||asking)return;
+                if((getExtendedState()&ICONIFIED)!=0)setExtendedState(getExtendedState()&~ICONIFIED);
+                setVisible(true);toFront();
                 asking=true;boolean host=key.equals("R");
                 boolean ok;
                 try{ok=invitation(p,host);}finally{asking=false;}
@@ -607,7 +617,10 @@ public final class App extends JFrame {
         dialog.getRootPane().registerKeyboardAction(e->dialog.dispose(),KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE,0),JComponent.WHEN_IN_FOCUSED_WINDOW);
         dialog.pack();dialog.setLocationRelativeTo(this);
         try{dialog.setShape(new RoundRectangle2D.Double(0,0,dialog.getWidth(),dialog.getHeight(),48,48));}catch(UnsupportedOperationException ignored){}
-        dialog.setVisible(true);return ok[0];
+        dialog.setAlwaysOnTop(true);
+        javax.swing.Timer expiry=new javax.swing.Timer(30000,e->dialog.dispose());expiry.setRepeats(false);expiry.start();
+        try{dialog.setVisible(true);}finally{expiry.stop();}
+        return ok[0];
     }
     void direct(Near.Peer p,boolean host,String key){
         if(job==null&&near!=null)begin(new Flow(this,host,false,null,host?Near.token():key,p.ip,null,null,null));
@@ -624,7 +637,7 @@ public final class App extends JFrame {
         });return l;
     }
     void nearby(JPanel col,int height){
-        add(col,label("Устройства рядом",19,INK),12);nearList=col();
+        add(col,label("Устройства в одной сети",22,INK),0);nearList=col();
         JScrollPane sc=new GlidePane(nearList);sc.setBorder(null);sc.setOpaque(false);sc.getViewport().setOpaque(false);sc.setPreferredSize(new Dimension(270,height));
         sc.getVerticalScrollBar().setUnitIncrement(32);add(col,sc,5);renderNear();
     }
@@ -652,7 +665,7 @@ public final class App extends JFrame {
             pref.put("kind."+p.name,p.kind);
             JButton item=button(p.name,SOFT,INK,()->{
                 int action=JOptionPane.showOptionDialog(this,deviceLabel(p.name+"   ·   "+p.ip,p.kind),"Подключение",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Показать мой экран","Запросить экран","Отмена"},null);
-                if(action==0)direct(p,true,"");else if(action==1&&near!=null){near.send(p.ip,"R");status.setText("Запрос отправлен");}
+                if(action==0)direct(p,true,"");else if(action==1&&near!=null){near.request(p.ip,()->SwingUtilities.invokeLater(()->{if(job==null)status.setText("Нет ответа. Проверьте видимость устройства или введите код.");}));status.setText("Запрос отправлен");}
             });
             item.setIcon(deviceLabel("",p.kind).getIcon());item.setIconTextGap(10);item.setHorizontalAlignment(SwingConstants.LEFT);item.setToolTipText(p.ip);
             add(nearList,item,4);
@@ -660,6 +673,8 @@ public final class App extends JFrame {
         if(nearList.getComponentCount()==0)add(nearList,label(shown.isEmpty()?"Ищем устройства в Wi-Fi…":"Знакомые устройства в списке ниже.",14,FAINT),6);
         nearList.revalidate();nearList.repaint();
     }
+    static int monitorRateIndex(){return Math.max(0,Math.min(3,pref.getInt("monitorRate",pref.getBoolean("monitor60",true)?3:0)));}
+    static int monitorFPS(){return new int[]{0,60,90,120}[monitorRateIndex()];}
     void update(boolean manual){
         if(updating)return;updating=true;if(manual)status.setText("Проверяем GitHub…");
         work(()->{
@@ -686,6 +701,25 @@ public final class App extends JFrame {
         if(listening){listening=false;close(listener);}else startStandby();
         home(2);
     }
+    synchronized void trustedRequest(DatagramSocket sock,DatagramPacket packet){
+        try{
+            if(job!=null||packet.getLength()!=60||!local(packet.getAddress()))return;
+            byte[] data=packet.getData();
+            byte[] nonce=Arrays.copyOf(data,28);ByteBuffer b=ByteBuffer.wrap(nonce);
+            int kind=b.getInt();long when=b.getLong(),now=System.currentTimeMillis();
+            if((kind!=SEND&&kind!=REQUEST)||when<now-90000||when>now+90000)return;
+            for(Device dev:Net.devices()){
+                if(when<=seen.getOrDefault(dev.file(),0L)||!MessageDigest.isEqual(Arrays.copyOfRange(data,28,60),dev.tag(1,nonce)))continue;
+                seen.put(dev.file(),when);
+                SwingUtilities.invokeLater(()->{
+                    if(job!=null||listener!=sock||sock.isClosed()||!Files.exists(dev.file()))return;
+                    setState(NORMAL);toFront();
+                    begin(new Flow(this,kind==REQUEST,false,null,"","",dev,nonce,(InetSocketAddress)packet.getSocketAddress()));
+                });
+                break;
+            }
+        }catch(Exception ignored){}
+    }
     void startStandby(){
         if(listening)return;
         try{listener=new DatagramSocket(TRUST);}catch(IOException e){status.setText("Порт ожидания недоступен");return;}
@@ -694,20 +728,7 @@ public final class App extends JFrame {
             try{
                 while(!sock.isClosed()){
                     byte[] data=new byte[61];DatagramPacket packet=new DatagramPacket(data,61);sock.receive(packet);
-                    if(job!=null||packet.getLength()!=60||!local(packet.getAddress()))continue;
-                    byte[] nonce=Arrays.copyOf(data,28);ByteBuffer b=ByteBuffer.wrap(nonce);
-                    int kind=b.getInt();long when=b.getLong(),now=System.currentTimeMillis();
-                    if((kind!=SEND&&kind!=REQUEST)||when<now-90000||when>now+90000)continue;
-                    for(Device dev:Net.devices()){
-                        if(when<=seen.getOrDefault(dev.file(),0L)||!MessageDigest.isEqual(Arrays.copyOfRange(data,28,60),dev.tag(1,nonce)))continue;
-                        seen.put(dev.file(),when);
-                        SwingUtilities.invokeLater(()->{
-                            if(job!=null||listener!=sock||sock.isClosed()||!Files.exists(dev.file()))return;
-                            setState(NORMAL);toFront();
-                            begin(new Flow(this,kind==REQUEST,false,null,"","",dev,nonce,(InetSocketAddress)packet.getSocketAddress()));
-                        });
-                        break;
-                    }
+                    trustedRequest(sock,packet);
                 }
             }catch(Exception ignored){}
             finally{close(sock);SwingUtilities.invokeLater(()->{if(listener==sock){listening=false;if(tab==2&&job==null)home(2);}});}

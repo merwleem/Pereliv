@@ -144,7 +144,7 @@ final class DisplayTarget implements AutoCloseable {
         Rectangle target=choice.bounds;
         boolean optimize=App.pref.getBoolean("detachVdd",true)&&width>0&&height>0;
         int hz=0;
-        int preferred=App.pref.getBoolean("monitor60",true)?144:60;
+        int preferred=App.monitorFPS()>60?240:App.monitorFPS()==60?144:60;
         if(!choice.attached||optimize){
             Rectangle r=b.mode(choice.name,REGISTRY);
             if(width>0&&height>0){
@@ -157,7 +157,7 @@ final class DisplayTarget implements AutoCloseable {
                     if(rate<60||b.dm.getInt(168)!=32)continue;
                     if(choice.attached&&(candidate.width>target.width||candidate.height>target.height||((target.x<0||target.y<0)&&(candidate.width!=target.width||candidate.height!=target.height))))continue;
                     double score=Math.abs(Math.log((double)candidate.width*height/(candidate.height*(double)width)))*3+
-                            Math.abs(Math.log(candidate.width/(double)Math.min(width,cap)))+(rate==preferred?0:rate==120?.01:rate==60?.05:.1);
+                            Math.abs(Math.log(candidate.width/(double)Math.min(width,cap)))+(rate==preferred?0:rate>=144?.008:rate==120?.01:rate==60?.05:.1);
                     if(score<best){best=score;r=candidate;hz=rate;}
                 }
             }
