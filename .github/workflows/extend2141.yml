@@ -124,6 +124,63 @@ jobs:
             if(GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length!=1)throw new AssertionError("Not primary only");
             InetAddress local=''')
           p.write_text(s)
+          p=src/'DisplayTarget.java'
+          s=p.read_text().replace('        int SetDisplayConfig(','''        int GetDisplayConfigBufferSizes(int flags,Pointer paths,Pointer modes);
+                  int QueryDisplayConfig(int flags,Pointer paths,Pointer pathData,Pointer modes,Pointer modeData,Pointer topology);
+                  int DisplayConfigGetDeviceInfo(Pointer request);
+                  int SetDisplayConfig(''')
+          a=s.index('        // A GPU')
+          s=s[:a]+'''        // Win+P /internal can hide the entire VDD source from EnumDisplayDevices.
+                  // Inspect available targets before asking Windows to rebuild its GDI sources.
+                  boolean hiddenPair(){
+                      try(Memory np=new Memory(4);Memory nm=new Memory(4);Memory info=new Memory(420)){
+                          if(win.GetDisplayConfigBufferSizes(1,np,nm)!=0)return false;
+                          int n=np.getInt(0),m=nm.getInt(0);
+                          if(n<1||n>65536||m<1||m>65536)return false;
+                          try(Memory paths=new Memory(72L*n);Memory modes=new Memory(64L*m)){
+                              if(win.QueryDisplayConfig(1,np,paths,nm,modes,null)!=0)return false;
+                              var targets=new java.util.LinkedHashMap<String,Long>();
+                              var active=new java.util.HashSet<String>();
+                              for(int i=0;i<np.getInt(0);i++){
+                                  long off=72L*i;
+                                  boolean on=(paths.getInt(off+68)&1)!=0;
+                                  if(!on&&paths.getInt(off+60)==0)continue;
+                                  String key=paths.getLong(off+20)+":"+paths.getInt(off+28);
+                                  targets.put(key,off+20);
+                                  if(on)active.add(key);
+                              }
+                              System.out.println("DisplayConfig connected="+targets.size()+" active="+active.size());
+                              if(targets.size()!=2||active.size()!=1)return false;
+                              for(var entry:targets.entrySet()){
+                                  if(active.contains(entry.getKey()))continue;
+                                  info.clear();info.setInt(0,2);info.setInt(4,420);
+                                  info.write(8,paths.getByteArray(entry.getValue(),12),0,12);
+                                  if(win.DisplayConfigGetDeviceInfo(info)!=0)return false;
+                                  String path=info.getWideString(164).toUpperCase(Locale.ROOT);
+                                  String label=info.getWideString(36).toUpperCase(Locale.ROOT);
+                                  System.out.println("Inactive target: "+label+" product="+Integer.toHexString(info.getShort(30)&65535));
+                                  return path.contains("#MTT1337#")||label.equals("VDD BY MTT")||label.equals("MTT VIRTUAL DISPLAY");
+                              }
+                          }
+                      }
+                      return false;
+                  }
+                  boolean wakeHidden(){
+                      if(!hiddenPair())return false;
+                      int rc=win.SetDisplayConfig(0,null,0,null,0x80|0x4);
+                      System.out.println("Hidden VDD Windows Extend rc="+rc);
+                      if(rc!=0)return false;
+                      for(int i=0;i<30;i++){
+                          try{Thread.sleep(100);}catch(InterruptedException ex){Thread.currentThread().interrupt();break;}
+                          if(!list().isEmpty())break;
+                      }
+                      return true;
+                  }
+          '''+s[a:]
+          s=s.replace('        IOException failure=null;', '''        if(current!=null)throw new IOException("Предыдущий сеанс ещё завершается. Повторите подключение.");
+                  boolean woke=list().isEmpty()&&buffers.get().wakeHidden();
+                  IOException failure=null;''').replace('try{return connect(width,height);}', 'try{return connect(width,height,woke);}').replace('private static DisplayTarget connect(int width,int height)', 'private static DisplayTarget connect(int width,int height,boolean woke)').replace('private boolean changed,started;', 'private boolean changed,started,woken;').replace('Runtime.getRuntime().addShutdownHook(result.shutdown);','result.woken=woke;Runtime.getRuntime().addShutdownHook(result.shutdown);').replace('if((!started&&changed)', 'if(woken||(!started&&changed)')
+          p.write_text(s)
       - run: |
           git diff -- flowly-windows > change.patch
           export JAVA_HOME="$JAVA_HOME_21_X64"; export PATH="$JAVA_HOME/bin:$PATH"
@@ -174,6 +231,7 @@ jobs:
             Write-Host 'Publisher list restored'
           }
           Start-Sleep 8
+          Get-PnpDevice -Class Monitor -PresentOnly | Format-Table Status,FriendlyName,InstanceId
           & .\runtime\bin\java.exe '-Dfile.encoding=UTF-8' -cp '.;*' '-Djava.net.preferIPv4Stack=true' -ea ru.pereliv.flow.ServerCheck
           exit $LASTEXITCODE
   publish:
