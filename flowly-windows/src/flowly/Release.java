@@ -14,7 +14,7 @@ final class Release {
             URL u=new URL(url);String host=u.getHost();
             if(!u.getProtocol().equals("https")||!(host.equals("github.com")||host.equals("api.github.com")||host.endsWith(".githubusercontent.com")))throw new IOException();
             HttpURLConnection c=(HttpURLConnection)u.openConnection();
-            c.setRequestProperty("User-Agent","flowly/2.14.1");c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent","flowly/2.15");c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);c.setConnectTimeout(10000);c.setReadTimeout(25000);
             int code=c.getResponseCode();
             if(code==200)return c.getInputStream();
@@ -62,7 +62,7 @@ final class Release {
         return n;
     }
     static Release parse(String json,boolean pc)throws IOException{
-        long best=number("2.14.1");Release found=null;
+        long best=number("2.15");Release found=null;
         Pattern preview=Pattern.compile("\"(?:draft|prerelease)\"\\s*:\\s*true");
         Pattern assets=Pattern.compile("\"assets\"\\s*:\\s*\\[");
         for(String item:objects(json)){

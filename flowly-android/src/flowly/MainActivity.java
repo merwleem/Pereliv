@@ -115,7 +115,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         ViewerService.channels(this);
         quality=prefs.getInt("quality",1);
         asked=prefs.getBoolean("asked",false);
-        if(state!=null)consentId=state.getLong("consent");
+        if(state!=null){consentId=state.getLong("consent");medium=state.getInt("medium");action=state.getInt("action");}
         Session.ui=this;
         root=new FrameLayout(this);
         if(Build.VERSION.SDK_INT>=30){
@@ -136,7 +136,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(root!=null)root.setPadding(full?0:leftInset,full?0:topInset,full?0:rightInset,full?0:bottomInset);
     }
     @Override public void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putLong("consent",consentId);
+        super.onSaveInstanceState(out);out.putLong("consent",consentId);out.putInt("medium",medium);out.putInt("action",action);
     }
     @Override public void onConfigurationChanged(Configuration c){
         super.onConfigurationChanged(c);
@@ -192,6 +192,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         Session s=Session.active;
         if(s!=null&&(s.phase==LIVE||s.phase==WATCH)){moveTaskToBack(true);return;}
         if(s!=null||page!=HOME){home();return;}
+        if(medium!=0){step(action==0?0:medium,0);return;}
         finish();
     }
     private void home(){
@@ -423,7 +424,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         final Bunny target=badge;
         Runnable done=()->{
             if(!isFinishing()&&!isDestroyed()&&resumed&&Session.active==null&&page==HOME
-                &&prefs.getInt("tourVersion",-1)!=installed()&&tour==null) tourStep(0);
+                &&medium==0&&prefs.getInt("tourVersion",-1)!=installed()&&tour==null) badge.setContentDescription("Зайчик flowly · Как подключиться");
         };
         if(!animate||!motion()){root.post(done);return;}
         FrameLayout layer=new FrameLayout(this);
@@ -470,7 +471,7 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
     private void tourStep(int i){
         String[] titles={"Привет! Я зайчик flowly","Покажем экран?","А ещё можно отправлять файлы"};
-        String[] tips={"Открой flowly на обоих устройствах и подключи их к одной сети Wi-Fi. Выбери второе устройство в списке рядом.",
+        String[] tips={"Выбери Wi-Fi или кабель, а затем действие. Для проводного подключения включи отладку по USB.",
             "Выбери устройство в одной сети или нажми «Создать код». На втором устройстве выбери «Ввести код». Управление разрешай только тем, кому доверяешь.",
             "Открой «Файлы», выбери фото или документ и передай код получателю. Чтобы снова увидеть подсказки, нажми на зайчика вверху."};
         tour=sheet("Знакомство  ·  "+(i+1)+" из 3","",(dlg,col)->{
@@ -1018,17 +1019,82 @@ public final class MainActivity extends Activity implements Session.Ui {
         }
     }
 
+    private static final int REQUEST_SCREEN=1,SHOW_SCREEN=2,SECOND=3;
+    private static final String[] ASPECT={"Как на устройстве","16:9","4:3"};
+    private static final String[] SIZING={"Вместить","Заполнить","Растянуть"};
+    int medium,action;
+    private void step(int transport,int choice){
+        medium=transport;action=choice;if(medium==2)stopDiscovery();else if(near==null)discover();manual=false;address="";digits="";
+        lastScreen=-1;redraw();
+    }
+    private void openUsb(){
+        try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));}
+        catch(Exception unsupported){toast("Откройте настройки разработчика и включите отладку по USB.");}
+    }
+    private void usbStart(){
+        if(Session.active!=null)Session.active.dismiss();
+        if(action!=SHOW_SCREEN)notifyViewer();
+        Session s=session(action==SHOW_SCREEN,Lan.code(),"");
+        s.start();
+        if(!s.host)ViewerService.keep(s);
+    }
     private void landing(){
-        scaffold(true,true);hero();
-        String main="Один экран\nна двоих";
-        SpannableString h=new SpannableString(main);
-        h.setSpan(new ForegroundColorSpan(primary),11,main.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        TextView head=text(h,wide?50:39,ink,800);head.setLineSpacing(-d(2),1f);add(left,head,wide?24:14);
+        scaffold(medium==0,true);nearbyList=null;
+        if(medium==0||wide)hero();
+        String[] questions={"Как подключиться?","Что хотите сделать?","Запросить экран","Показать свой экран","Второй монитор"};
+        add(left,text(questions[medium==0?0:action+1],wide?39:31,ink,800),18);
+        if(medium==0){
+            add(right,button("Беспроводное",Art.WIFI,primary,onPrimary,()->step(1,0)),22);
+            add(right,button("Проводное",Art.LINK,tonal,onTonal,()->step(2,0)),10);
+            add(right,text("Wi-Fi или USB-кабель с передачей данных",15,muted,450),14);
+            return;
+        }
+        add(left,text(medium==2?"USB  ·  Проводное":"Wi-Fi  ·  Беспроводное",16,primary,600),8);
+        if(action==0){
+            add(right,button("Запросить экран",Art.SCREEN,primary,onPrimary,()->step(medium,REQUEST_SCREEN)),22);
+            add(right,button("Показать свой экран",Art.CAST,tonal,onTonal,()->step(medium,SHOW_SCREEN)),9);
+            add(right,button("Второй монитор",Art.PC,soft,ink,()->step(medium,SECOND)),9);
+            add(right,text("Для второго монитора нужен ПК с Windows и драйвером flowly.",14,muted,450),12);
+            return;
+        }
+        if(medium==2){
+            add(left,note(Art.LINK,"Соедините Android и ПК кабелем для передачи данных. Включите отладку по USB и подтвердите доступ только для своего ПК.",onTonal,tonal),16);
+            add(left,button("Настройки разработчика",Art.SETTINGS,soft,ink,this::openUsb),7);
+            add(left,text("Если раздел скрыт, нажмите 7 раз на номер сборки в сведениях об устройстве.",14,muted,450),8);
+        }
+        if(action==SECOND){
+            section(right,"Формат рабочего стола",16);
+            int chosen=prefs.getInt("ratio",0);
+            for(int j=0;j<ASPECT.length;j++){
+                int k=j;
+                add(right,option(chosen==j?Art.CHECK:Art.TV,ASPECT[j],j==0?"Подстроить под планшет":j==1?"Широкоэкранный":"Классический",j==0,j==2,()->{prefs.edit().putInt("ratio",k).apply();redraw();}),4);
+
+            }
+            add(right,text("Выбран формат «"+ASPECT[chosen]+"». Доступные размеры зависят от драйвера ПК.",14,muted,450),9);
+        }
+        if(medium==2){
+            add(right,button("Подключиться по USB",Art.LINK,primary,onPrimary,this::usbStart),18);
+            add(right,text("На ПК выберите «Проводное» и введите код с этого устройства. Wi-Fi не нужен.",15,muted,450),12);
+            return;
+        }
         nearPanel(right);
-        add(right,option(Art.TV,"Доверенные устройства",Standby.running!=null?"Ожидание включено":"Быстрый показ без повторного кода",true,true,()->go(DEVICES)),12);
+        if(medium==1&&action!=SECOND)add(right,option(Art.TV,"Доверенные устройства","Подключение без кода",true,true,()->go(DEVICES)),12);
         section(right,"Подключение по коду",18);
-        add(right,button("Создать код",Art.CAST,soft,ink,this::send),6);
-        add(right,button("Ввести код",Art.KEYS,soft,ink,this::entry),5);
+        if(action==SHOW_SCREEN)add(right,button("Создать код",Art.CAST,soft,ink,this::send),6);
+        else add(right,button("Ввести код",Art.KEYS,soft,ink,this::entry),5);
+    }
+    private Session session(boolean host,String code,String ip){
+        Session s=new Session(this,host,code,ip,quality);
+        s.wired=medium==2;
+        if(!host&&action!=SHOW_SCREEN)s.requested=action;
+        return s;
+    }
+    private void selectPeer(Near.Peer p,String saved){
+        if(!saved.isEmpty()&&medium!=2){trustedAction(saved,action==SHOW_SCREEN);return;}
+        if(action==SHOW_SCREEN){connectNear(p,true,"");return;}
+        if(near==null)return;
+        near.request(p.ip,()->handler.post(()->{if(resumed&&Session.active==null)toast("Нет ответа. Попробуйте подключение по коду.");}));
+        toast("Запрос отправлен");
     }
     private void go(int where){
         page=where;redraw();
@@ -1106,7 +1172,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(Session.active!=null||Trusted.name(this,key).isEmpty())return;
         page=HOME;
         notifyViewer();
-        Session s=new Session(this,showMine,"","",quality);
+        Session s=session(showMine,"","");
         if(near!=null)for(Near.Peer p:near.peers.values())if(key.equals(Trusted.nearby(this,p))){s.route=p.ip;break;}
         s.invite(key);
         if(!showMine)ViewerService.keep(Session.active);
@@ -1147,6 +1213,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         add(left,button("Ввести код",Art.TV,soft,primary,this::entry),6);
     }
     private void trustButton(Session s){
+        if(s.wired)return;
         if(s.pairKey.isEmpty()||!s.trusted.isEmpty())return;
         boolean known=!Trusted.name(this,s.pairKey).isEmpty();
         if(known&&s.link!=null&&s.link.matches.contains(s.pairKey)){
@@ -1314,7 +1381,7 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
     void discover(){
         stopDiscovery();
-        if(!prefs.getBoolean("near",true))return;
+        if(medium==2||!prefs.getBoolean("near",true))return;
         try{
             android.net.wifi.WifiManager wifi=getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
             nearbyLock=wifi.createMulticastLock("Pereliv:near");nearbyLock.setReferenceCounted(false);nearbyLock.acquire();
@@ -1323,7 +1390,10 @@ public final class MainActivity extends Activity implements Session.Ui {
             public void changed(){handler.post(()->renderNear());}
             public void invite(Near.Peer p,String key){handler.post(()->{
                 if(!resumed||near==null||askingNear||Session.active!=null||(page!=HOME&&page!=DEVICES))return;
-                boolean host=key.equals("R");askingNear=true;
+                if(medium==2)return;
+                boolean host=key.equals("R");
+                if(!host&&action==SECOND&&!"pc".equals(p.kind))return;
+                askingNear=true;
                 Dialog request=sheet(host?"Запрос экрана":"Приглашение к просмотру","",(dialog,col)->{
                     add(col,option(deviceIcon(p.kind),p.name,p.ip,true,true,null),16);
                     add(col,text(host?"Устройство хочет видеть ваш экран. Разрешить подключение?":"Вам предлагают посмотреть экран этого устройства.",17,ink,500),16);
@@ -1340,12 +1410,12 @@ public final class MainActivity extends Activity implements Session.Ui {
     void connectNear(Near.Peer p,boolean host,String key){
         if(Session.active!=null||near==null)return;
         page=HOME;if(!host)notifyViewer();
-        Session s=new Session(this,host,host?Near.token():key,p.ip,quality);s.start();
+        Session s=session(host,host?Near.token():key,p.ip);s.start();
         if(!host)ViewerService.keep(s);
     }
     void nearPanel(LinearLayout col){
-        if(!prefs.getBoolean("near",true))return;
-        section(col,"Устройства в одной сети",10);nearbyList=column();add(col,nearbyList,4);renderNear();
+        if(medium==2||!prefs.getBoolean("near",true))return;
+        section(col,medium==2?"Устройства по кабелю":action==SECOND?"Компьютеры рядом":"Устройства в одной сети",10);nearbyList=column();add(col,nearbyList,4);renderNear();
     }
     void renderNear(){
         if(nearbyList==null||near==null||Session.active!=null||(page!=HOME&&page!=DEVICES))return;
@@ -1353,8 +1423,13 @@ public final class MainActivity extends Activity implements Session.Ui {
         java.util.Set<String> shown=new java.util.HashSet<>();
         for(Near.Peer p:near.peers.values()){
             
+            if(action==SECOND&&!"pc".equals(p.kind))continue;
             if(!shown.add(p.beacon))continue;
             String saved=Trusted.nearby(this,p);
+            if(page==HOME&&action!=0){
+                add(nearbyList,option(deviceIcon(p.kind),p.name,p.ip,true,true,()->selectPeer(p,saved)),5);
+                continue;
+            }
             if(!saved.isEmpty()){
                 if(page==DEVICES)continue;
                 String name=Trusted.name(this,saved);
@@ -1370,7 +1445,7 @@ public final class MainActivity extends Activity implements Session.Ui {
                 add(col,button("Запросить экран",Art.SCREEN,soft,ink,()->{dlg.dismiss();if(near!=null){near.request(p.ip,()->handler.post(()->{if(resumed&&Session.active==null)toast("Нет ответа. Проверьте видимость ПК в сети или введите код.");}));toast("Запрос отправлен");}}),6);
             })),5);
         }
-        if(nearbyList.getChildCount()==0)add(nearbyList,text(shown.isEmpty()?"Ищем устройства в Wi-Fi…":"Знакомые устройства в списке ниже.",14,muted,450),5);
+        if(nearbyList.getChildCount()==0)add(nearbyList,text(shown.isEmpty()?(medium==2?"Ищем устройства по кабелю…":"Ищем устройства в Wi-Fi…"):"Знакомые устройства в списке ниже.",14,muted,450),5);
     }
     private void updatePrompt(String title,String message,String action,int icon,String cancel,Runnable run){
         sheet(title,message,(dialog,content)->{
@@ -1528,7 +1603,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         add(right,button("Проверить обновления",Art.REFRESH,soft,primary,()->update(true)),6);
         section(right,"О программе",20);
         add(right,option(Art.INFO,"О flowly","Версия, лицензии и сертификат",true,true,this::about),8);
-        add(right,center("flowly  ·  2.14",14,muted,450),24);
+        add(right,center("flowly  ·  2.15",14,muted,450),24);
         TextView credit=center("developed by merwleem :P",14,primary,500);
         credit.setPaintFlags(credit.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
         credit.setMinHeight(d(48));
@@ -1576,7 +1651,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         }catch(Exception e){toast("Не удалось прочитать сертификат приложения");}
     }
     private void about(){
-        sheet("О программе","flowly 2.14  ·  Android\nРазработчик — merwleem",(dlg,col)->{
+        sheet("О программе","flowly 2.15  ·  Android\nРазработчик — merwleem",(dlg,col)->{
             add(col,button("Сертификат APK",Art.LOCK,primary,onPrimary,this::certificate),18);
             section(col,"Лицензии и уведомления",20);
             add(col,option(Art.PALETTE,"Material Components 1.13.0","Color Utilities · Apache 2.0",true,false,
@@ -1649,7 +1724,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             asked=true;prefs.edit().putBoolean("asked",true).apply();
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},82);
         }
-        page=HOME;new Session(this,true,"","",quality).start();
+        page=HOME;session(true,"","").start();
     }
     private void entry(){
         if(Session.active!=null)Session.active.dismiss();
@@ -1667,7 +1742,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         }
         hideKeys();page=HOME;
         notifyViewer();
-        new Session(this,false,digits,manual?address:"",quality).start();
+        session(false,digits,manual?address:"").start();
         ViewerService.keep(Session.active);
     }
     private void error(String msg){pinError.setText(msg);pinError.setVisibility(View.VISIBLE);pinError.announceForAccessibility(msg);}
@@ -1723,7 +1798,8 @@ public final class MainActivity extends Activity implements Session.Ui {
             title(s.joined?"Подключено":"Приглашаем «"+s.peer+"»",s.joined?"Откройте «flowly» на принимающем устройстве.":"На втором устройстве должно быть включено ожидание в одной сети Wi-Fi.",Art.CAST);
             add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),16);return;
         }
-        title("Код подключения","На втором устройстве выберите «Ввести код» и введите этот код.",Art.CAST);
+        if(s.wired)title("Код USB","На ПК откройте flowly → Проводное. Введите код и подтвердите отладку на Android.",Art.LINK);
+        else title("Код подключения","На втором устройстве выберите «Ввести код» и введите этот код.",Art.CAST);
         LinearLayout card=column();pad(card,14,22);card.setBackground(round(tonal,34));
         TextView code=center(s.pin.substring(0,3)+" "+s.pin.substring(3),54,onTonal,700);
         code.setTextDirection(View.TEXT_DIRECTION_LTR);code.setLetterSpacing(.035f);code.setSingleLine();
@@ -1733,6 +1809,12 @@ public final class MainActivity extends Activity implements Session.Ui {
         if(entering)appear(code,9,95,.88f);
         clock=center("Код действует ещё 05:00",14,onTonal,500);
         add(card,clock,5);add(right,card,wide?0:22);
+        if(s.wired){
+            add(right,button("Новый код",Art.REFRESH,soft,ink,this::usbStart),12);
+            if(s.host)qualityBar(s);
+            add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),10);
+            return;
+        }
         add(right,button("Новый код",Art.REFRESH,Color.TRANSPARENT,primary,()->{s.dismiss();send();}),2);
         qualityBar(s);
         if(!s.address.isEmpty())add(right,note(Art.WIFI,"IP устройства\n"+s.address,muted,soft),20);
@@ -1896,10 +1978,11 @@ public final class MainActivity extends Activity implements Session.Ui {
         scaffold(false,false);
         String h="Готовим код",sub="Оставьте приложение открытым.";
         if(s.phase==SEARCH){h="Ищем устройство";sub="Оба устройства должны быть в одной сети Wi-Fi.";}
+        if(s.wired&&(s.phase==SEARCH||s.phase==START)){h="Готовим USB";sub="Откройте «Проводное» в flowly на компьютере.";}
         if(s.phase==CHECK){h="Проверяем код";sub="Устанавливаем защищённое соединение.";}
         if(s.phase==PENDING){h="Ждём разрешения";sub="Подтвердите показ на устройстве «"+s.peer+"» и разрешите захват экрана в Android.";}
         if(s.nearby()&&(s.phase==START||s.phase==CHECK||s.phase==SEARCH)){
-            h=s.host?"Отправляем приглашение":"Подключаемся по Wi-Fi";
+            h=s.host?"Отправляем приглашение":s.wired?"Подключаемся по кабелю":"Подключаемся по Wi-Fi";
             sub="Устройство · "+s.manual;
         }
         if(!s.trusted.isEmpty()&&s.phase==START)h="Отправляем приглашение";
@@ -1920,7 +2003,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         Art pulse=new Art(this,Art.PULSE,accent);pulse.palette=colors;left.addView(pulse,lp(d(96),d(96)));
         TextView headline=text(h,wide?38:32,ink,700);add(left,headline,22);add(left,text(sub,16,muted,400),10);
         if(!s.host)add(right,note(Art.TV,"Ваше устройство\n"+s.name,onTonal,tonal),wide?0:25);
-        if(s.phase==PENDING)trustButton(s);
+        if(s.phase==PENDING&&!s.wired)trustButton(s);
         add(right,button("Отмена",Art.CLOSE,soft,ink,this::home),22);
     }
     private void live(Session s){
@@ -1962,9 +2045,10 @@ public final class MainActivity extends Activity implements Session.Ui {
         scaffold(false,false);
         boolean normal=s.liveAt!=0;
         title(normal?"Показ завершён":"Нет подключения",s.result,normal?Art.CHECK:Art.INFO);
-        if(normal)trustButton(s);
+        if(normal&&!s.wired)trustButton(s);
         if(normal)add(right,note(Art.TV,s.peer+"  ·  "+time((s.finishedAt-s.liveAt)/1000),onTonal,tonal),wide?0:24);
-        if(!s.trusted.isEmpty())add(right,button("Мои устройства",Art.TV,primary,onPrimary,()->{s.dismiss();go(DEVICES);}),wide&&!normal?0:24);
+        if(s.wired)add(right,button("Подключиться по USB",Art.LINK,primary,onPrimary,this::usbStart),14);
+        else if(!s.trusted.isEmpty())add(right,button("Мои устройства",Art.TV,primary,onPrimary,()->{s.dismiss();go(DEVICES);}),wide&&!normal?0:24);
         else if(s.nearby())add(right,button("Устройства рядом",Art.WIFI,primary,onPrimary,()->{
             s.dismiss();go(DEVICES);
         }),wide&&!normal?0:24);
@@ -1974,7 +2058,7 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
     private void guide(){
         scaffold(false,false);
-        title("Как подключиться","Установите «flowly» на оба устройства. Подключите их к одной сети Wi-Fi или раздайте Wi-Fi с телефона.",Art.HELP);
+        title("Как подключиться","Откройте flowly на обоих устройствах. Выберите Wi-Fi или соедините ПК с Android и включите отладку по USB. Затем выберите действие и устройство.",Art.HELP);
         add(right,note(Art.CAST,"На устройстве, экран которого хотите передать, нажмите «Создать код».",onTonal,tonal),wide?0:22);
         add(right,note(Art.KEYS,"На втором устройстве нажмите «Ввести код» и введите код. Если поиск не сработал, укажите IP с экрана кода.",ink,soft),7);
         add(right,note(Art.CHECK,"Сверьте имя, выберите «Только показ» или «Показ и управление» и разрешите захват экрана в Android.",onGreen,green),7);
@@ -2096,6 +2180,14 @@ public final class MainActivity extends Activity implements Session.Ui {
     private void viewerOptions(Session s){
         wheelUsed=true;
         sheet(s.peer,resolution.getText().toString(),(dlg,col)->{
+            section(col,"Размер изображения",12);
+            String[] hints={"Весь экран с сохранением пропорций","Без полос, края обрезаются","Без полос, пропорции изменятся"};
+            for(int i=0;i<3;i++){
+                int choice=i;
+                add(col,option(choice==prefs.getInt("screenFit",0)?Art.CHECK:Art.SCREEN,SIZING[i],hints[i],i==0,i==2,()->{
+                    prefs.edit().putInt("screenFit",choice).apply();dlg.dismiss();fitVideo();
+                }),4);
+            }
             if(movable()){
                 LinearLayout positions=row();
                 String[] labels={"Слева","В центре","Справа"};
@@ -2435,8 +2527,8 @@ public final class MainActivity extends Activity implements Session.Ui {
         Session s=Session.active;
         if(s==null||s.width<=0||s.height<=0)return;
         if(watch!=null&&display!=null&&watch.getWidth()>0&&watch.getHeight()>0){
-            float scale=Math.min((float)watch.getWidth()/s.width,(float)watch.getHeight()/s.height);
-            int w=Math.round(s.width*scale),h=Math.round(s.height*scale);
+            int[] frame=ScreenFit.size(watch.getWidth(),watch.getHeight(),s.width,s.height,prefs.getInt("screenFit",0));
+            int w=frame[0],h=frame[1];
             FrameLayout.LayoutParams a=(FrameLayout.LayoutParams)display.getLayoutParams();
             int gap=watch.getWidth()-w;
             int align=getResources().getConfiguration().smallestScreenWidthDp>=600&&gap>=d(80)?dock:0;

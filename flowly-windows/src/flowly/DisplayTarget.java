@@ -245,7 +245,7 @@ final class DisplayTarget implements AutoCloseable {
         if(edge==null||choices.size()!=1)throw new IOException(ENABLE);
         Output choice=choices.get(0);
         Rectangle target=choice.bounds;
-        boolean optimize=App.pref.getBoolean("detachVdd",true)&&width>0&&height>0;
+        boolean optimize=width>0&&height>0;
         int hz=0;
         int preferred=App.monitorFPS()>60?240:App.monitorFPS()==60?144:60;
         if(!choice.attached||optimize){
@@ -258,8 +258,14 @@ final class DisplayTarget implements AutoCloseable {
                     if(candidate.width<800||candidate.width>1920||candidate.height<480||candidate.height>1200)continue;
                     int rate=b.dm.getInt(184);
                     if(rate<60||b.dm.getInt(168)!=32)continue;
-                    if(choice.attached&&(candidate.width>target.width||candidate.height>target.height||((target.x<0||target.y<0)&&(candidate.width!=target.width||candidate.height!=target.height))))continue;
-                    double score=Math.abs(Math.log((double)candidate.width*height/(candidate.height*(double)width)))*3+
+                    if(choice.attached){
+                        Rectangle proposed=new Rectangle(target.x,target.y,candidate.width,candidate.height);
+                        boolean blocked=false;
+                        for(Rectangle other:desktop)if(other!=choice.bounds&&other.intersects(proposed)){blocked=true;break;}
+                        if(blocked)continue;
+                    }
+                    double aspect=Math.abs(Math.log((double)candidate.width*height/(candidate.height*(double)width)));
+                    double score=(aspect<.01?0:2)+aspect*5+
                             Math.abs(Math.log(candidate.width/(double)Math.min(width,cap)))+(rate==preferred?0:rate>=144?.008:rate==120?.01:rate==60?.05:.1);
                     if(score<best){best=score;r=candidate;hz=rate;}
                 }

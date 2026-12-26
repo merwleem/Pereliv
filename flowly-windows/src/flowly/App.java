@@ -19,7 +19,7 @@ public final class App extends JFrame {
     static Color BG=new Color(0xf7f5ff),INK=new Color(0x261e3c),FAINT=new Color(0x6a627e),PURPLE=new Color(0x5641bd),SOFT=new Color(0xe9e3ff),LIME=new Color(0xd1f690),WHITE=Color.WHITE,RED=new Color(0xffddd8);
     final Screen canvas=new Screen(this);
     final JCheckBox audio=new JCheckBox("Передавать звук компьютера");
-    final JLabel status=label("В одной сети Wi-Fi",14,FAINT);
+    final JLabel status=label("Выберите способ подключения",14,FAINT);
     final JTextField pin=new JTextField(),ip=new JTextField();
     final JPanel root=new JPanel(new BorderLayout()),body=new MotionPane(),bar=row();
     final JLabel caption=label("",15,INK);
@@ -220,7 +220,7 @@ public final class App extends JFrame {
         foot.add(credit,BorderLayout.EAST);root.add(foot,BorderLayout.SOUTH);
         pin.putClientProperty("JTextField.placeholderText","000 000");pin.setFont(font(28,true));pin.setMargin(new Insets(8,14,8,14));
         ip.putClientProperty("JTextField.placeholderText","IP устройства · необязательно");ip.setMargin(new Insets(10,14,10,14));
-        pin.addActionListener(e->join());ip.addActionListener(e->join());
+        usbCode.addActionListener(e->usbConnect());pin.addActionListener(e->join());ip.addActionListener(e->join());
         audio.setOpaque(false);audio.setFont(font(14,false));
         styleInputs();setMinimumSize(new Dimension(825,630));setSize(978,728);setLocationRelativeTo(null);
         audio.setSelected(pref.getBoolean("audio",false));
@@ -232,8 +232,93 @@ public final class App extends JFrame {
             if(pref.getBoolean("updates",true)&&job==null&&System.currentTimeMillis()>=nextUpdate)update(false);
         }).start();
     }
+    int medium,role,usbEpoch;
+    final JTextField usbCode=new JTextField();
+    boolean usbBusy;
+    void step(int next,int action){
+        medium=next;role=action;status.setText(next==2?"USB · Android Debug Bridge":next==1?"В одной сети":"Выберите способ подключения");home(0);
+    }
+    void browseAdb(){
+        JFileChooser picker=new JFileChooser();
+        picker.setDialogTitle("Выберите adb.exe из Platform-Tools или scrcpy");
+        if(picker.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
+        File exe=picker.getSelectedFile();
+        if(!exe.isFile()||!exe.getName().equalsIgnoreCase("adb.exe")){
+            status.setText("Нужен файл adb.exe");return;
+        }
+        pref.put("adb",exe.getAbsolutePath());home(0);
+    }
+    void usbConnect(){
+        if(job!=null||usbBusy||medium!=2||tab!=0)return;
+        String code=usbCode.getText().replace(" ","");
+        if(!code.matches("[0-9]{6}")){status.setText("Введите шесть цифр с Android");return;}
+        Path path=UsbBridge.find(pref.get("adb",""));
+        if(path==null){status.setText("Укажите adb.exe из Platform-Tools или scrcpy");return;}
+        int epoch=usbEpoch;usbBusy=true;status.setText("Подтвердите отладку по USB на Android…");
+        work(()->{
+            try{
+                var peer=UsbBridge.open(path);
+                SwingUtilities.invokeLater(()->{
+                    if(usbEpoch!=epoch||job!=null){close(peer.socket());return;}
+                    usbBusy=false;
+                    Flow flow=new Flow(this,peer.host(),false,null,code,"",null,null,null);
+                    flow.wired=true;flow.socket=peer.socket();usbCode.setText("");begin(flow);
+                });
+            }catch(Exception e){
+                SwingUtilities.invokeLater(()->{if(usbEpoch==epoch){usbBusy=false;status.setText(e.getMessage());}});
+            }
+        });
+    }
+    void connection(JPanel a,JPanel b){
+        boolean usb=medium==2;
+        String heading=medium==0?"Как подключиться?":usb?"Отладка по USB":role==0?"Что хотите сделать?":role==1?"Запросить экран":"Показать свой экран";
+        add(a,label(heading,25,INK),0);
+        add(a,new Artwork(false),10);
+        if(medium!=0)add(a,button("Назад",surface,INK,()->step(role==0?0:1,0)),12);
+        if(medium==0){
+            add(b,label("Способ подключения",23,INK),6);
+            add(b,button("Беспроводное",PURPLE,onPrimary,()->step(1,0)),22);
+            add(b,label("Устройства в одной сети",15,FAINT),7);
+            add(b,button("Проводное",SOFT,INK,()->step(2,0)),20);
+            add(b,label("Кабель USB и отладка Android",15,FAINT),7);
+        }else if(usb){
+            add(a,audio,10);
+            add(b,label("Подключите Android",23,INK),2);
+            add(b,label("Включите отладку по USB и откройте flowly.",14,FAINT),10);
+            add(b,label("Выберите действие на телефоне или планшете.",14,FAINT),4);
+            var exe=UsbBridge.find(pref.get("adb",""));
+            var pick=button(exe==null?"Выбрать adb.exe":"ADB найден  ·  Изменить",SOFT,INK,this::browseAdb);
+            pick.setToolTipText(exe==null?"Подойдёт adb.exe из папки scrcpy":exe.toString());add(b,pick,14);
+            if(exe==null)add(b,button("Скачать Platform-Tools",SOFT,INK,()->{
+                try{Desktop.getDesktop().browse(URI.create("https://developer.android.com/tools/releases/platform-tools"));}
+                catch(Exception e){status.setText("developer.android.com/tools/releases/platform-tools");}
+            }),6);
+            add(b,label("Код с Android",16,INK),16);
+            usbCode.setFont(font(24,true));usbCode.setMargin(new Insets(10,14,10,14));
+            usbCode.setForeground(pin.getForeground());usbCode.setBackground(pin.getBackground());usbCode.setCaretColor(INK);
+            add(b,usbCode,7);add(b,button("Подключиться по USB",PURPLE,onPrimary,this::usbConnect),12);
+            add(b,label("Подтвердите отладку только для своего ПК.",14,FAINT),8);
+        }else if(role==0){
+            add(b,button("Запросить экран",PURPLE,onPrimary,()->step(1,1)),18);
+            add(b,button("Показать свой экран",SOFT,INK,()->step(1,2)),10);
+            add(b,label("Второй монитор",22,INK),26);
+            add(b,label("Выберите этот режим на планшете.",15,FAINT),8);
+            add(b,button("Менеджер мониторов",SOFT,INK,this::monitorManager),10);
+        }else{
+            if(near!=null)nearby(b,130);
+            if(role==2){
+                add(a,audio,9);
+                add(b,button("Создать код",SOFT,INK,()->offer(false)),16);
+                add(b,label("IP   "+ips(),13,FAINT),8);
+            }else{
+                add(b,label("Код с другого устройства",16,FAINT),12);
+                add(b,pin,8);add(b,ip,7);add(b,button("Подключиться по коду",SOFT,INK,this::join),10);
+            }
+        }
+    }
     void home(int page){
-        ((MotionPane)body).enter(page>=tab?1:-1);nearList=null;tab=page;body.removeAll();pin.setText("");
+        usbEpoch++;usbBusy=false;usbCode.setText("");
+        ((MotionPane)body).enter(page>=tab?1:-1);nearList=null;tab=page;if((medium==2&&page==0)||near==null)discover();body.removeAll();pin.setText("");
         JPanel top=new JPanel(new BorderLayout());top.setOpaque(false);pad(top,14,24);
         brand=label(" flowly",25,INK);
         brand.setToolTipText("Показать подсказки");
@@ -252,20 +337,19 @@ public final class App extends JFrame {
         boolean files=page==1;
         JPanel columns=new JPanel(new GridLayout(1,2,16,0));columns.setOpaque(false);pad(columns,4,24);
         JPanel a=card(SOFT),b=card(surface);columns.add(a);columns.add(b);body.add(columns);
-        add(a,label(files?"Отправить файл":"Показать экран",27,INK),0);
-        add(a,label(files?"С компьютера на телефон":"Откройте «flowly» на втором устройстве",15,FAINT),6);
-        Artwork hero=new Artwork(files);add(a,hero,10);
-        if(!files)add(a,audio,10);
-        add(a,button(files?"Выбрать файл":"Создать код",files?PURPLE:surface,files?onPrimary:INK,()->offer(files)),16);
+        if(!files){connection(a,b);refresh();return;}
+        add(a,label("Отправить файл",27,INK),0);
+        add(a,label("С компьютера на телефон",15,FAINT),6);
+        add(a,new Artwork(true),10);
+        add(a,button("Выбрать файл",PURPLE,onPrimary,()->offer(true)),16);
         JLabel address=label("IP   "+ips(),13,FAINT);
         address.setToolTipText(address.getText());add(a,address,12);
-        if(!files&&near!=null)nearby(b,152);
-        add(b,label(files?"Получить файл":"Подключение по коду",files?27:16,files?INK:FAINT),files?0:15);
+        add(b,label("Получить файл",27,INK),0);
         add(b,label("Введите шесть цифр со второго устройства",15,FAINT),7);
         add(b,pin,16);add(b,ip,9);
-        add(b,button(files?"Получить по коду":"Подключиться по коду",files?LIME:SOFT,INK,this::join),16);
-        if(files||near==null)add(b,label("Телефон и ПК должны быть в одной сети.",14,FAINT),24);
-        if(files||near==null)add(b,label(files?"Сохранение в выбранную папку":"Для мыши выберите «Показ и управление»",14,FAINT),5);
+        add(b,button("Получить по коду",LIME,INK,this::join),16);
+        add(b,label("Телефон и ПК должны быть в одной сети.",14,FAINT),24);
+        add(b,label("Сохранение в выбранную папку",14,FAINT),5);
         refresh();
     }
     void refresh(){root.revalidate();root.repaint();}
@@ -285,7 +369,7 @@ public final class App extends JFrame {
         JPanel panel=card(SOFT);
         add(panel,label(f.files?"Передача файла":f.host?"Показ рабочего стола":"Просмотр экрана",30,INK),8);
         if(f.files){Artwork flight=new Artwork(true);flight.setPreferredSize(new Dimension(300,106));add(panel,flight,6);}
-        if(f.host&&f.code.length()==32)add(panel,label("Ждём ответ от "+f.ip,19,INK),24);else if(f.host&&f.trusted==null){
+        if(f.wired)add(panel,label("USB  ·  Проверяем код…",20,INK),18);else if(f.host&&f.code.length()==32)add(panel,label("Ждём ответ от "+f.ip,19,INK),24);else if(f.host&&f.trusted==null){
             add(panel,label(f.code.substring(0,3)+" "+f.code.substring(3),58,INK),34);
             add(panel,label("Введите этот код на втором устройстве",17,INK),8);
             add(panel,label("IP компьютера   "+ips(),15,FAINT),14);
@@ -352,7 +436,12 @@ public final class App extends JFrame {
         body.removeAll();bar.removeAll();caption.setText(f.extended?"Второй монитор":f.host?"Рабочий стол":"Просмотр");
         bar.add(caption);
         if(f.pair!=null){remember.setVisible(true);bar.add(remember);}
-        if(!f.host){bar.add(mute);bar.add(button("F11",SOFT,INK,this::maximize));}
+        if(!f.host){
+            String[] modes={"Вместить","Заполнить","Растянуть"};
+            var fit=button(modes[canvas.sizing],SOFT,INK,()->{});
+            fit.setToolTipText("Сменить масштаб. Заполнение обрезает края, растяжение меняет пропорции.");
+            fit.addActionListener(e->{canvas.release();canvas.sizing=(canvas.sizing+1)%3;pref.putInt("screenFit",canvas.sizing);fit.setText(modes[canvas.sizing]);canvas.repaint();});
+            bar.add(fit);bar.add(mute);bar.add(button("F11",SOFT,INK,this::maximize));}
         bar.add(button("Отключиться",RED,INK,this::disconnect));body.add(bar,BorderLayout.NORTH);
         if(!f.host){body.add(canvas);control(f);canvas.requestFocusInWindow();}
         else{
@@ -577,7 +666,7 @@ public final class App extends JFrame {
             log.setEditable(false);log.setFont(font(15,false));log.setCaretPosition(0);
             if(JOptionPane.showOptionDialog(this,new GlidePane(log),"История трансляций",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Закрыть","Очистить"},null)==1)pref.remove("recent");
         }),8);
-        add(b,label("Обновления · 2.14.1",20,INK),17);
+        add(b,label("Обновления · 2.15",20,INK),17);
         add(b,check("updates","Скачивать обновления с GitHub",true,()->{}),8);
         add(b,button("Проверить обновления",PURPLE,onPrimary,()->update(true)),10);
         add(b,label("О программе",20,INK),18);
@@ -588,7 +677,7 @@ public final class App extends JFrame {
     boolean asking,updating;
     void discover(){
         if(near!=null)near.close();near=null;
-        if(!pref.getBoolean("near",true))return;
+        if((medium==2&&tab==0)||!pref.getBoolean("near",true))return;
         near=new Near(Net.id(),Net.name,"pc",new Near.Events(){
             public void changed(){SwingUtilities.invokeLater(()->renderNear());}
             public void trusted(DatagramPacket packet){
@@ -596,7 +685,7 @@ public final class App extends JFrame {
                 if(active!=null&&!active.isClosed())trustedRequest(active,packet);
             }
             public void invite(Near.Peer p,String key){SwingUtilities.invokeLater(()->{
-                if(near==null||job!=null||asking)return;
+                if(near==null||job!=null||asking||(medium==2&&tab==0))return;
                 if((getExtendedState()&ICONIFIED)!=0)setExtendedState(getExtendedState()&~ICONIFIED);
                 setVisible(true);toFront();
                 asking=true;boolean host=key.equals("R");
@@ -659,6 +748,7 @@ public final class App extends JFrame {
                 if(tab==2)continue;
                 JButton entry=button(known.name()+"  ·  Без кода",SOFT,INK,()->{
                     if(!Files.exists(known.file())){renderNear();return;}
+                    if(tab==0&&role!=0){begin(new Flow(this,role==2,false,null,"","",known,null,null));return;}
                     int choice=JOptionPane.showOptionDialog(this,deviceLabel(known.name()+"   ·   "+p.ip,known.kind()),
                         "Доверенное устройство",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,
                         new String[]{"Показать мой экран","Запросить экран","Отмена"},null);
@@ -670,7 +760,7 @@ public final class App extends JFrame {
             }
             pref.put("kind."+p.name,p.kind);
             JButton item=button(p.name,SOFT,INK,()->{
-                int action=JOptionPane.showOptionDialog(this,deviceLabel(p.name+"   ·   "+p.ip,p.kind),"Подключение",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Показать мой экран","Запросить экран","Отмена"},null);
+                int action=tab==0&&role!=0?(role==2?0:1):JOptionPane.showOptionDialog(this,deviceLabel(p.name+"   ·   "+p.ip,p.kind),"Подключение",JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{"Показать мой экран","Запросить экран","Отмена"},null);
                 if(action==0)direct(p,true,"");else if(action==1&&near!=null){near.request(p.ip,()->SwingUtilities.invokeLater(()->{if(job==null)status.setText("Нет ответа. Проверьте видимость устройства или введите код.");}));status.setText("Запрос отправлен");}
             });
             item.setIcon(deviceLabel("",p.kind).getIcon());item.setIconTextGap(10);item.setHorizontalAlignment(SwingConstants.LEFT);item.setToolTipText(p.ip);

@@ -38,7 +38,7 @@ public class ServerCheck {
   if(GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length!=1)throw new AssertionError("Not primary only");
   InetAddress local=Net.adapters().stream().map(InterfaceAddress::getAddress).findFirst().orElseThrow();
   SwingUtilities.invokeAndWait(()->{
-   App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",true);App.pref.put("vddOutput","obsolete-device");App.pref.put("bunnyTour","2.14.1");App.pref.putBoolean("near",false);
+   App.pref.putBoolean("updates",false);App.pref.putBoolean("motion",true);App.pref.put("vddOutput","obsolete-device");App.pref.put("bunnyTour","2.15");App.pref.putBoolean("near",false);
    App.appearance();app=new App();app.audio.setSelected(false);
    f=new Flow(app,true,false,null,"","",null,null,null);app.begin(f);
    new javax.swing.Timer(160,e->{
@@ -59,11 +59,12 @@ public class ServerCheck {
    panel.dispose();
   });
   System.out.println("Primary-only confirmed, requesting automatic Extend");
-  try(DisplayTarget again=DisplayTarget.open(1600,1000)){
+  try(DisplayTarget again=DisplayTarget.open(1600,1200)){
    if(!again.valid())throw new AssertionError("Reconnect failed");
    Thread.sleep(800);
    if(GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices().length!=2||again.area.contains(0,0))throw new AssertionError("Windows did not extend");
    System.out.println("Reconnect OK "+again.area);
+   if(again.area.width*3!=again.area.height*4)throw new AssertionError("Expected 4:3 "+again.area);
    var m=new com.sun.jna.Memory(220);m.clear();m.setShort(68,(short)220);m.setInt(72,0x20);
    m.setInt(76,-again.area.width);m.setInt(80,0);
    var win=com.sun.jna.Native.load("user32",DisplayTarget.Displays.class);

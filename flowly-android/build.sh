@@ -31,9 +31,9 @@ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 
 java -Xmx1700m -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 26 --lib "$API" --pg-conf proguard.pro --output "$WORK/dex" "$WORK/code.jar" "$ZX" "$BC" "$WORK/colors.jar"
 (cd "$WORK/dex" && zip -q "$WORK/app.apk" classes*.dex)
 "$BT/zipalign" -f -p 4 "$WORK/app.apk" "$WORK/aligned.apk"
-cp "$WORK/aligned.apk" "$B/flowly-2.14-unsigned.apk"
+cp "$WORK/aligned.apk" "$B/flowly-2.15-unsigned.apk"
 if [[ -n "${KEYSTORE:-}" ]]; then
-    bash sign.sh "$B/flowly-2.14-unsigned.apk" "$B/flowly-2.14-stable.apk"
+    bash sign.sh "$B/flowly-2.15-unsigned.apk" "$B/flowly-2.15-stable.apk"
 else
     echo "Unsigned APK in $B. Supply the original KEYSTORE to sign the release."
 fi

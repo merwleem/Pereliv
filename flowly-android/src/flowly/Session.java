@@ -101,10 +101,13 @@ final class Session {
         pairKey=ch.screenKey(host,Trusted.id(app),Trusted.identities(app),trusted);
     }
     private void refreshPair(){
+        if(wired)return;
         peerAddress=socket.getInetAddress().getHostAddress();
         if(link.matches.contains(pairKey))Trusted.remember(this);
     }
     volatile int quality,width,height;
+    boolean wired;
+    int requested;
     volatile int rateIndex,encoderFps;
     final FrameRate counter=new FrameRate();
     volatile long expiry,liveAt;
@@ -348,16 +351,16 @@ final class Session {
             ServerSocket server=new ServerSocket();
             listener=server;
             server.setReuseAddress(true);
-            server.bind(new InetSocketAddress(Lan.PORT),4);
+            server.bind(wired?UsbPort.endpoint():new InetSocketAddress(Lan.PORT),4);
             if(closed){server.close();return;}
-            if(trusted.isEmpty())try{
+            if(!wired&&trusted.isEmpty())try{
                 DatagramSocket udp=new DatagramSocket(null);
                 discovery=udp;
                 udp.setReuseAddress(true);
                 udp.bind(new InetSocketAddress(Lan.PORT));
                 Lan.work("discover",()->Lan.respond(app,udp));
             }catch(SocketException ignored){Lan.close(discovery);}
-            address=Lan.ips();
+            address=wired?"":Lan.ips();
             expiry=SystemClock.elapsedRealtime()+VALID;
             post(()->{change(Phase.OFFER);main.postDelayed(expiryCheck,VALID);});
             if(trusted.isEmpty()&&pin.length()==32&&ui instanceof MainActivity){
@@ -369,8 +372,9 @@ final class Session {
             while(!closed&&SystemClock.elapsedRealtime()<expiry){
                 Socket attempt=server.accept();
                 socket=attempt;
-                if(closed||!Lan.local(attempt.getInetAddress())||(pin.length()==32&&trusted.isEmpty()&&!manual.equals(attempt.getInetAddress().getHostAddress()))){Lan.close(attempt);continue;}
+                if(closed||(wired?!attempt.getInetAddress().isLoopbackAddress():!Lan.local(attempt.getInetAddress()))||(pin.length()==32&&trusted.isEmpty()&&!manual.equals(attempt.getInetAddress().getHostAddress()))){Lan.close(attempt);continue;}
                 try{
+                    if(wired)UsbPort.announce(attempt,true);
                     Link ch=new Link(attempt,identity,password());
                     String other=ch.names((app.getResources().getConfiguration().smallestScreenWidthDp>=600?"\u200c":"\u200d")+name);if(!ch.peerType.isEmpty())History.prefs(app).edit().putString("kind."+other,ch.peerType).apply();
                     pairing(ch);
@@ -412,7 +416,7 @@ final class Session {
         }catch(Exception ex){
             if(!closed){
                 Log.w("Pereliv","Host",ex);
-                fail(authenticated?DISCONNECTED:"Не удалось открыть подключение. Проверьте Wi-Fi или точку доступа и попробуйте ещё раз.");
+                fail(authenticated?DISCONNECTED:wired?"Не удалось запустить USB. Закройте другой сеанс и повторите.":"Не удалось открыть подключение. Проверьте Wi-Fi или точку доступа и попробуйте ещё раз.");
             }
         }finally{Lan.close(listener);Lan.close(discovery);if(closed)Lan.close(socket);}
     }
@@ -441,7 +445,14 @@ final class Session {
         boolean badCode=false;
         try{
             List<InetAddress> addresses;
-            if(reverse){
+            if(wired){
+                listener=new ServerSocket();listener.setReuseAddress(true);
+                listener.bind(UsbPort.endpoint(),2);
+                if(closed){Lan.close(listener);return;}
+                expiry=SystemClock.elapsedRealtime()+VALID;
+                post(()->{change(Phase.OFFER);main.postDelayed(expiryCheck,VALID);});
+                addresses=Collections.singletonList(InetAddress.getByName("127.0.0.1"));
+            }else if(reverse){
                 try{addresses=Collections.singletonList(Trusted.request(this));}
                 catch(Exception e){fail("Нет ответа. Включите ожидание на другом устройстве. Если там удалили привязку, подключитесь заново по коду.");return;}
             }else if(manual.isEmpty()){
@@ -454,10 +465,13 @@ final class Session {
             }
             for(InetAddress addr:addresses){
                 if(closed)return;
-                Socket attempt=new Socket();
+                Socket attempt=wired?listener.accept():new Socket();
                 socket=attempt;
                 try{
-                    attempt.connect(new InetSocketAddress(addr,Lan.PORT),3500);
+                    if(wired){
+                        Lan.close(listener);
+                        UsbPort.announce(attempt,false);
+                    }else attempt.connect(new InetSocketAddress(addr,Lan.PORT),3500);
                     if(closed){Lan.close(attempt);return;}
                     post(()->change(Phase.CHECK));
                     Link ch=new Link(attempt,null,password());
@@ -485,6 +499,7 @@ final class Session {
                 }
             }
             if(!authenticated){
+                if(wired){fail("Проверьте код, кабель и разрешение отладки по USB.");return;}
                 if(reverse){fail("Не удалось подключиться к выбранному устройству.");return;}
                 if(nearby()){
                     fail("Устройство не ответило на приглашение. Обновите оба устройства до 2.6, откройте «flowly» и повторите запрос.");return;
@@ -493,9 +508,14 @@ final class Session {
                 return;
             }
             if(closed)return;
+            main.removeCallbacks(expiryCheck);
             // This is the viewer path only. The locked-screen receiver stays mirror-only.
+            if(requested==3&&(!desktop()||!link.desktopModes)){
+                fail("Второй монитор доступен при подключении к ПК с flowly для Windows.");return;
+            }
             if(desktop()&&link.desktopModes){
-                if(!monitor){
+                if(!monitor&&requested!=0)extended=requested==3;
+                else if(!monitor){
                     post(()->change(Phase.DESKTOP));
                     if(!modeChosen.await(90,java.util.concurrent.TimeUnit.SECONDS)){
                         fail("Время выбора режима истекло. Подключитесь ещё раз.");return;
@@ -505,9 +525,11 @@ final class Session {
                 synchronized(link){
                     link.out.writeByte(extended?Link.EXTEND:Link.MIRROR);
                     if(link.adaptive){
-                        android.util.DisplayMetrics dm=app.getResources().getDisplayMetrics();
-                        link.out.writeInt(Math.max(dm.widthPixels,dm.heightPixels));
-                        link.out.writeInt(Math.min(dm.widthPixels,dm.heightPixels));
+                        android.util.DisplayMetrics dm=new android.util.DisplayMetrics();
+                        app.getSystemService(android.view.WindowManager.class).getDefaultDisplay().getRealMetrics(dm);
+                        int[] dimensions=ScreenFit.monitor(dm.widthPixels,dm.heightPixels,extended?History.prefs(app).getInt("ratio",0):0);
+                        link.out.writeInt(dimensions[0]);
+                        link.out.writeInt(dimensions[1]);
                         link.out.writeBoolean(History.prefs(app).getBoolean("pcCompatible",false));
                     }
                     link.out.flush();

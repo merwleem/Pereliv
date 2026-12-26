@@ -4,6 +4,7 @@ public class TabletCheck {
  public static volatile double measured;
  static void check(byte[] data,String format)throws Exception{
   var im=ImageIO.read(new ByteArrayInputStream(data));if(im==null)throw new AssertionError("Empty frame");
+  if(Math.abs(im.getWidth()*9-im.getHeight()*16)>32)throw new AssertionError("Expected 16:9");
   var c=new java.awt.Color(im.getRGB(im.getWidth()/4,im.getHeight()/4));
   if(c.getRed()<220||c.getGreen()>30||c.getBlue()<220)throw new AssertionError(format+" missing marker "+c);
   int white=0,black=0;
@@ -21,7 +22,7 @@ public class TabletCheck {
    pc.tls.setSoTimeout(15000);pc.names("\u200cTabletTest");assert pc.adaptive&&pc.peerType.equals("pc");
    pc.screenKey(false,"22222222222222222222222222222222",Map.of(),"");var in=pc.in;
    if(in.readUnsignedByte()!=Link.WAIT)throw new IOException();
-   pc.out.writeByte(Link.EXTEND);pc.out.writeInt(1600);pc.out.writeInt(1000);pc.out.writeBoolean(false);pc.out.flush();
+   pc.out.writeByte(Link.EXTEND);pc.out.writeInt(1920);pc.out.writeInt(1080);pc.out.writeBoolean(false);pc.out.flush();
    System.out.println("Authenticated, requested EXTEND");
    int frames=0;long measure=0;boolean avc=false,requested=false;long start=System.nanoTime();
    while(System.nanoTime()-start<25000000000L){

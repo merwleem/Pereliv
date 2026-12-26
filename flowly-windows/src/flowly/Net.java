@@ -113,7 +113,7 @@ final class Net {
         Map<String,String> ids=new HashMap<>();
         for(Device d:saved)ids.put(d.encoded(),d.id);
         String chosen=link.screenKey(host,id(),ids,trusted==null?"":trusted.encoded());
-        if(trusted!=null&&!link.identities)return null;
+        if(link.tls.getInetAddress().isLoopbackAddress()||(trusted!=null&&!link.identities))return null;
         String address=link.tls.getInetAddress().getHostAddress();
         Device existing=null;
         for(Device d:saved)if(d.encoded().equals(chosen)){existing=d;break;}

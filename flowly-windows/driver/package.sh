@@ -5,6 +5,10 @@ mkdir -p win/{driver,dist/legal,generated}
 unzip -oq win/vdd.zip MttVDD.inf MttVDD.dll MttVDD.cat vdd_settings.xml -d win/driver
 # Add tablet-sized modes to the initial settings only. install.c preserves existing configs.
 sed -i '/<resolutions>/a\
+        <resolution><width>960</width><height>720</height><refresh_rate>60</refresh_rate></resolution>\
+        <resolution><width>1280</width><height>960</height><refresh_rate>60</refresh_rate></resolution>\
+        <resolution><width>1600</width><height>1200</height><refresh_rate>60</refresh_rate></resolution>\
+        <resolution><width>1600</width><height>900</height><refresh_rate>60</refresh_rate></resolution>\
         <resolution><width>1280</width><height>720</height><refresh_rate>60</refresh_rate></resolution>\
         <resolution><width>1280</width><height>800</height><refresh_rate>60</refresh_rate></resolution>\
         <resolution><width>1600</width><height>1000</height><refresh_rate>60</refresh_rate></resolution>' win/driver/vdd_settings.xml

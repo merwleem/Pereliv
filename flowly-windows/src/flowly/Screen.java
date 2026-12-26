@@ -10,6 +10,7 @@ final class Screen extends JPanel {
     volatile BufferedImage frame;
     boolean held;
     float x,y;
+    int sizing=App.pref.getInt("screenFit",0);
     long last;
     final Timer refresh=new Timer(110,e->move());
     void present(Flow f,BufferedImage image){
@@ -18,8 +19,8 @@ final class Screen extends JPanel {
     }
     Rectangle area(){
         BufferedImage im=frame;if(im==null)return new Rectangle();
-        double scale=Math.min(getWidth()/(double)im.getWidth(),getHeight()/(double)im.getHeight());
-        int w=(int)(scale*im.getWidth()),h=(int)(scale*im.getHeight());
+        int[] sz=ScreenFit.size(getWidth(),getHeight(),im.getWidth(),im.getHeight(),sizing);
+        int w=sz[0],h=sz[1];
         return new Rectangle((getWidth()-w)/2,(getHeight()-h)/2,w,h);
     }
     protected void paintComponent(Graphics g){

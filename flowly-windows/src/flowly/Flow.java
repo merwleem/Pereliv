@@ -21,6 +21,7 @@ final class Flow {
     final byte[] nonce;
     final InetSocketAddress incoming;
     volatile Socket socket;
+    boolean wired;
     volatile ServerSocket server;
     volatile DatagramSocket udp;
     volatile Link link;
@@ -76,7 +77,10 @@ final class Flow {
     void start(){
         work(()->{
             try{
-                if(host)serve();else connect();
+                if(wired){
+                    check(socket!=null&&socket.getInetAddress().isLoopbackAddress());
+                    hello(new Link(socket,host?identity():null,code));
+                }else if(host)serve();else connect();
                 check(!closed);close(udp);close(server);
                 link.tls.setSoTimeout(150000);
                 if(files){transfer();stop("Файл передан");return;}
@@ -137,7 +141,7 @@ final class Flow {
                     link.tls.setSoTimeout(25000);
                     media.receive();
                 }
-            }catch(Exception e){if(!closed)stop(link==null?(code.length()==32?"Нет связи. Обновите оба устройства до 2.6 и повторите приглашение.":"Нет подключения. Проверьте код, сеть и брандмауэр."):"Передача прервана. Проверьте соединение и формат медиа.");}
+            }catch(Exception e){if(!closed)stop(wired&&link==null?"Проверьте код USB и повторите подключение.":link==null?(code.length()==32?"Нет связи. Обновите оба устройства до 2.6 и повторите приглашение.":"Нет подключения. Проверьте код, сеть и брандмауэр."):"Передача прервана. Проверьте соединение и формат медиа.");}
             finally{
                 close(server);close(udp);close(socket);if(process!=null)process.destroyForcibly();
                 if(display!=null)display.close();
