@@ -15,6 +15,7 @@ final class DesktopFrames implements AutoCloseable {
         Pointer CreateDIBSection(Pointer dc,Pointer info,int usage,PointerByReference data,Pointer section,int offset);
         Pointer SelectObject(Pointer dc,Pointer object);
         int SetStretchBltMode(Pointer dc,int mode);
+        int BitBlt(Pointer dst,int x,int y,int w,int h,Pointer src,int sx,int sy,int op);
         int StretchBlt(Pointer dst,int x,int y,int w,int h,Pointer src,int sx,int sy,int sw,int sh,int op);
         int GetDeviceCaps(Pointer dc,int index);
         int GdiFlush();
@@ -54,7 +55,9 @@ final class DesktopFrames implements AutoCloseable {
     private static final Cursor cursor=Native.load("user32",Cursor.class);
     private final Memory ci=new Memory(24);
     Pointer raw(java.awt.Rectangle area)throws IOException{
-        if(g.StretchBlt(buffer,0,0,w,h,source,0,0,sw,sh,0x00CC0020)==0)throw new IOException("StretchBlt");
+        int copied=w==sw&&h==sh?g.BitBlt(buffer,0,0,w,h,source,0,0,0x00CC0020):
+                g.StretchBlt(buffer,0,0,w,h,source,0,0,sw,sh,0x00CC0020);
+        if(copied==0)throw new IOException("Display capture failed");
         ci.setInt(0,24);
         if(cursor.GetCursorInfo(ci)!=0&&ci.getInt(4)==1){
             int x=ci.getInt(16),y=ci.getInt(20);
