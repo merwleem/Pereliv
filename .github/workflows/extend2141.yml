@@ -181,6 +181,28 @@ jobs:
                   boolean woke=list().isEmpty()&&buffers.get().wakeHidden();
                   IOException failure=null;''').replace('try{return connect(width,height);}', 'try{return connect(width,height,woke);}').replace('private static DisplayTarget connect(int width,int height)', 'private static DisplayTarget connect(int width,int height,boolean woke)').replace('private boolean changed,started;', 'private boolean changed,started,woken;').replace('Runtime.getRuntime().addShutdownHook(result.shutdown);','result.woken=woke;Runtime.getRuntime().addShutdownHook(result.shutdown);').replace('if((!started&&changed)', 'if(woken||(!started&&changed)')
           p.write_text(s)
+          p=root/'tests/ServerCheck.java'
+          s=p.read_text().replace('  System.out.println("PC screen only rc="','''  // Hyper-V may label the VDD as internal. Keep the actual VM desktop on.
+            var device=new com.sun.jna.Memory(840);
+            boolean virtualPrimary=false;
+            for(int i=0;;i++){
+             device.clear();device.setInt(0,840);
+             if(api.EnumDisplayDevicesW(null,i,device,0)==0)break;
+             if((device.getInt(324)&4)==0)continue;
+             System.out.println("Primary: "+device.getWideString(68));
+             var name=new com.sun.jna.WString(device.getWideString(4));
+             virtualPrimary=device.getWideString(328).toUpperCase().contains("MTTVDD")||device.getWideString(68).toLowerCase().contains("virtual display driver");
+             device.clear();device.setInt(0,840);
+             if(api.EnumDisplayDevicesW(name,0,device,0)!=0)virtualPrimary|=device.getWideString(328).contains("MTT1337");
+            }
+            if(virtualPrimary){
+             System.out.println("Hyper-V is the external target, selecting it alone");
+             single=api.SetDisplayConfig(0,null,0,null,0x80|0x8);
+             Thread.sleep(2000);
+            }
+            if(single!=0)throw new AssertionError("Cannot select single display");
+            System.out.println("PC screen only rc="''')
+          p.write_text(s)
       - run: |
           git diff -- flowly-windows > change.patch
           export JAVA_HOME="$JAVA_HOME_21_X64"; export PATH="$JAVA_HOME/bin:$PATH"
